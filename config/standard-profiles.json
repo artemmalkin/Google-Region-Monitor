@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-28T17:51:04.034Z",
+  "updatedAt": "2026-11-28T22:04:39.456Z",
   "profiles": [
     {
       "id": "argentina",
@@ -195,9 +195,13 @@
     {
       "id": "vietnam",
       "name": "Вьетнам",
-      "interfaceLang": "vi",
-      "resultLangs": "",
+      "interfaceLang": "ru",
+      "resultLangs": "vi",
       "region": "VN",
+      "excludedDomains": [
+        "facebook.com",
+        "instagram.com"
+      ],
       "profileGroup": "Восточная и Юго-Восточная Азия",
       "queryGroupsRevision": 2,
       "queryGroups": [
@@ -205,9 +209,6 @@
           "id": "rosatom-projects",
           "name": "Росатом и его проекты",
           "queries": [
-            "(Rosatom nhà máy điện hạt nhân  OR \"rosatom\") -site:facebook.com",
-            "\"rosatom\" -site:facebook.com",
-            "rosatom -site:facebook.com",
             "rosatom"
           ]
         },
@@ -234,9 +235,6 @@
         }
       ],
       "queries": [
-        "(Rosatom nhà máy điện hạt nhân  OR \"rosatom\") -site:facebook.com",
-        "\"rosatom\" -site:facebook.com",
-        "rosatom -site:facebook.com",
         "rosatom",
         "Westinghouse OR EDF OR Framatome OR KHNP OR CNNC điện hạt nhân Việt Nam",
         "điện hạt nhân lò phản ứng mô-đun nhỏ",
