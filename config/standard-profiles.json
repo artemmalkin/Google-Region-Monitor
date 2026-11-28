@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-27T06:33:21.461Z",
+  "updatedAt": "2026-11-28T12:55:16.451Z",
   "profiles": [
     {
       "id": "argentina",
@@ -205,7 +205,7 @@
           "id": "rosatom-projects",
           "name": "Росатом и его проекты",
           "queries": [
-            "Rosatom nhà máy điện hạt nhân  OR \"rosatom\""
+            "Rosatom nhà máy điện hạt nhân  OR \"rosatom\" -site:facebook.com"
           ]
         },
         {
@@ -231,7 +231,7 @@
         }
       ],
       "queries": [
-        "Rosatom nhà máy điện hạt nhân  OR \"rosatom\"",
+        "Rosatom nhà máy điện hạt nhân  OR \"rosatom\" -site:facebook.com",
         "Westinghouse OR EDF OR Framatome OR KHNP OR CNNC điện hạt nhân Việt Nam",
         "điện hạt nhân lò phản ứng mô-đun nhỏ",
         "ý kiến công chúng về điện hạt nhân"
