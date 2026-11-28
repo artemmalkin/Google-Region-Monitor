@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-28T21:06:51.932Z",
+  "updatedAt": "2026-11-28T21:20:32.828Z",
   "profiles": [
     {
       "id": "argentina",
@@ -196,7 +196,7 @@
       "id": "vietnam",
       "name": "Вьетнам",
       "interfaceLang": "vi",
-      "resultLangs": "vi",
+      "resultLangs": "",
       "region": "VN",
       "profileGroup": "Восточная и Юго-Восточная Азия",
       "queryGroupsRevision": 2,
