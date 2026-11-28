@@ -173,7 +173,21 @@
           <option value="m">За последний месяц</option>
           <option value="y">За последний год</option>
           <option value="all">За всё время</option>
+          <option value="custom">Выбрать диапазон дат…</option>
         </select>
+        <div id="custom-date-range" class="date-range-fields" hidden>
+          <div class="field-row">
+            <div>
+              <label class="field-label" for="period-start-date">Начальная дата</label>
+              <input id="period-start-date" type="date">
+            </div>
+            <div>
+              <label class="field-label" for="period-end-date">Конечная дата</label>
+              <input id="period-end-date" type="date">
+            </div>
+          </div>
+        </div>
+        <p id="period-status" class="field-help" aria-live="polite">Можно выбрать относительный период или конкретные даты. Конечная дата диапазона включается в фильтр Google.</p>
 
         <label class="field-label" for="max-pages">Максимум страниц на запрос</label>
         <select id="max-pages">

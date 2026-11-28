@@ -164,3 +164,11 @@ footer { display: flex; justify-content: space-between; gap: 8px; padding: 12px 
 @media (max-width: 350px) { .two-captcha-stats { grid-template-columns: 1fr; } .two-captcha-stats-actions { align-items: flex-start; flex-direction: column; } }
 
 
+
+
+/* Пользовательский диапазон дат поиска */
+.date-range-fields { margin-top: 7px; }
+.date-range-fields[hidden] { display: none !important; }
+.date-range-fields .field-label { margin-top: 8px; }
+.date-range-fields input[type="date"] { min-height: 36px; padding: 7px 8px; }
+.field-help.error { color: var(--red); }

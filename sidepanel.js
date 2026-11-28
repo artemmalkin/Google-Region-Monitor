@@ -710,7 +710,14 @@ function renderMonitorQueries(profileKeyOverride = $('monitor-profile').value ||
       const link = document.createElement('a');
       link.className = 'query-open-link';
       link.textContent = query;
-      link.href = createSearchUrl(query, profileValues(profile), $('period').value || 'all', 0);
+      try {
+        const selection = getPeriodSelection();
+        link.href = createSearchUrl(query, profileValues(profile), selection.period, 0, selection.dateRange);
+      } catch (_) {
+        link.removeAttribute('href');
+        link.setAttribute('aria-disabled', 'true');
+        link.title = 'Сначала укажите корректный диапазон дат';
+      }
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
       link.title = 'Открыть этот запрос в Google в новой вкладке';
@@ -721,7 +728,52 @@ function renderMonitorQueries(profileKeyOverride = $('monitor-profile').value ||
 $('select-all-queries').addEventListener('click', () => $('monitor-query-list').querySelectorAll('input[type="checkbox"]').forEach((box) => { box.checked = true; }));
 $('clear-queries').addEventListener('click', () => $('monitor-query-list').querySelectorAll('input[type="checkbox"]').forEach((box) => { box.checked = false; }));
 
-function createSearchUrl(query, profile, period, start = 0) {
+function parseDateInputValue(value) {
+  const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const timestamp = Date.UTC(year, month - 1, day);
+  const date = new Date(timestamp);
+  if (date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
+  return { year, month, day, timestamp };
+}
+
+function buildGoogleDateRangeFilter(dateRange) {
+  const start = parseDateInputValue(dateRange?.start);
+  const end = parseDateInputValue(dateRange?.end);
+  if (!start || !end) throw new Error('Выберите начальную и конечную даты диапазона поиска.');
+  if (start.timestamp > end.timestamp) throw new Error('Начальная дата не может быть позже конечной даты.');
+  // Google custom date range (cdr) expects M/D/YYYY values. Both endpoints
+  // are included in Google's selected date interval.
+  return `cdr:1,cd_min:${start.month}/${start.day}/${start.year},cd_max:${end.month}/${end.day}/${end.year}`;
+}
+
+function formatDateInputForDisplay(value) {
+  const parsed = parseDateInputValue(value);
+  return parsed ? `${String(parsed.day).padStart(2, '0')}.${String(parsed.month).padStart(2, '0')}.${parsed.year}` : '';
+}
+
+function getPeriodSelection() {
+  const period = $('period').value || 'all';
+  if (period !== 'custom') {
+    return {
+      period,
+      dateRange: null,
+      periodLabel: $('period').selectedOptions[0]?.textContent || 'За всё время'
+    };
+  }
+  const dateRange = { start: $('period-start-date').value, end: $('period-end-date').value };
+  buildGoogleDateRangeFilter(dateRange); // Validate before a report or URL is created.
+  return {
+    period,
+    dateRange,
+    periodLabel: `${formatDateInputForDisplay(dateRange.start)} — ${formatDateInputForDisplay(dateRange.end)}`
+  };
+}
+
+function createSearchUrl(query, profile, period, start = 0, dateRange = null) {
   const url = new URL('https://www.google.com/search');
   url.searchParams.set('q', query);
   url.searchParams.set('num', '10');
@@ -736,25 +788,72 @@ function createSearchUrl(query, profile, period, start = 0) {
     const codes = langs.map((value) => value.startsWith('lang_') ? value : `lang_${value}`);
     url.searchParams.set('lr', codes.join('|'));
   }
-  if (period !== 'all') url.searchParams.set('tbs', `qdr:${period}`);
+  if (period === 'custom') url.searchParams.set('tbs', buildGoogleDateRangeFilter(dateRange));
+  else if (period !== 'all') url.searchParams.set('tbs', `qdr:${period}`);
   return url.toString();
 }
 
-// The standalone query links always point to the first Google results page.
-// Changing the selected period refreshes their URLs without touching any tab
-// used by report generation or its sequential pagination workflow.
-$('period').addEventListener('change', () => {
+function setDefaultCustomDateRange() {
+  const end = new Date();
+  const start = new Date(end.getFullYear(), end.getMonth(), end.getDate() - 1);
+  const toInputValue = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  if (!$('period-start-date').value) $('period-start-date').value = toInputValue(start);
+  if (!$('period-end-date').value) $('period-end-date').value = toInputValue(end);
+}
+
+function updateStandaloneQueryLinks() {
   const key = $('monitor-profile').value || monitorProfileKey;
   const profile = getProfileByKey(key);
   if (!profile) return;
   const values = profileValues(profile);
+  let selection;
+  try { selection = getPeriodSelection(); }
+  catch (error) {
+    $('period-status').textContent = error.message || String(error);
+    $('period-status').classList.add('error');
+    $('monitor-query-list').querySelectorAll('.query-open-link').forEach((link) => {
+      link.removeAttribute('href');
+      link.setAttribute('aria-disabled', 'true');
+      link.title = 'Сначала укажите корректный диапазон дат';
+    });
+    return;
+  }
   $('monitor-query-list').querySelectorAll('.query-open-link').forEach((link) => {
     const row = link.closest('.query-check');
     const checkbox = row?.querySelector('input[type="checkbox"]');
     const query = values.queries[Number(checkbox?.dataset.queryIndex)];
-    if (query) link.href = createSearchUrl(query, values, $('period').value, 0);
+    if (!query) return;
+    link.href = createSearchUrl(query, values, selection.period, 0, selection.dateRange);
+    link.removeAttribute('aria-disabled');
+    link.title = 'Открыть этот запрос в Google в новой вкладке';
   });
-});
+}
+
+function refreshPeriodControls() {
+  const isCustom = $('period').value === 'custom';
+  $('custom-date-range').hidden = !isCustom;
+  $('period-status').classList.remove('error');
+  if (!isCustom) {
+    $('period-status').textContent = 'Можно выбрать относительный период или конкретные даты. Конечная дата диапазона включается в фильтр Google.';
+  } else {
+    try {
+      const selection = getPeriodSelection();
+      $('period-status').textContent = `Поиск за период ${selection.periodLabel} включительно.`;
+    } catch (error) {
+      $('period-status').textContent = error.message || String(error);
+      $('period-status').classList.add('error');
+    }
+  }
+  updateStandaloneQueryLinks();
+}
+
+// The standalone query links always point to the first Google results page.
+// Changing the time selection refreshes their URLs without touching any tab
+// used by report generation or its sequential pagination workflow.
+setDefaultCustomDateRange();
+$('period').addEventListener('change', refreshPeriodControls);
+$('period-start-date').addEventListener('change', refreshPeriodControls);
+$('period-end-date').addEventListener('change', refreshPeriodControls);
 
 function includeSimilarResults(urlValue) {
   const url = new URL(urlValue);
@@ -1076,8 +1175,10 @@ function createReportHtml(report) {
   const hiddenItems = report.mediaFilterHiddenResults || report.mediaFilter?.hiddenResults || [];
   const hiddenRows = hiddenItems.map((item, index) => `<article class="result hidden-result"><div class="result-number">${index + 1}. Скрытый результат · запрос: ${escapeHtml(item.query || '—')} · страница ${Number(item.pageIndex || 1)}</div><h3><a href="${escapeHtml(item.result?.url || '')}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.result?.title || item.result?.url || 'Без названия')}</a></h3>${resultUrlMarkup(item.result || {})}<p>${escapeHtml(item.result?.snippet || '')}</p><p class="exclusion-reason"><b>Объяснение ChatGPT:</b> ${escapeHtml(item.reason || 'Причина не указана.')}</p></article>`).join('');
   const hiddenSection = hiddenItems.length ? `<details class="hidden-results"><summary>Показать скрытые результаты ChatGPT (${hiddenItems.length})</summary><p class="hidden-intro">Эти ссылки исключены из основного списка. Здесь сохранены исходные результаты и объяснения ChatGPT.</p>${hiddenRows}</details>` : '';
+  const periodSelection = report.periodSelection || {};
+  const periodMetadata = `<meta name="google-region-monitor:period-type" content="${escapeHtml(periodSelection.type || 'relative')}"><meta name="google-region-monitor:period-value" content="${escapeHtml(periodSelection.value || '')}"><meta name="google-region-monitor:period-start" content="${escapeHtml(periodSelection.startDate || '')}"><meta name="google-region-monitor:period-end" content="${escapeHtml(periodSelection.endDate || '')}">`;
   return `<!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Google Search Report — ${escapeHtml(report.profile.name)}</title>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${periodMetadata}<title>Google Search Report — ${escapeHtml(report.profile.name)}</title>
 <style>
 :root{font-family:Arial,Helvetica,sans-serif;color:#202124;background:#f7f8fa}body{margin:0;padding:28px;max-width:1100px;margin-inline:auto}header{padding:22px;background:#fff;border:1px solid #e3e6eb;border-radius:14px;margin-bottom:22px}h1{font-size:24px;margin:0 0 10px}h2{font-size:19px;margin:0 0 14px}h3{font-size:15px;margin:6px 0}p{line-height:1.5}.meta,.url{font-size:12px;color:#687078;overflow-wrap:anywhere}.url-hint{margin-top:4px;color:#7a5a16;font-size:11px}.query{padding:18px;background:#fff;border:1px solid #e3e6eb;border-radius:14px;margin:16px 0}.page{border-top:1px solid #e9ecef;padding-top:12px;margin-top:14px}.result{padding:12px 0;border-top:1px dashed #e5e8ec}.result:first-of-type{border-top:0}.result-number{font-size:11px;color:#687078}.result a{color:#1558b0;text-decoration:none}.result a:hover{text-decoration:underline}.result p{margin:7px 0}.warning{color:#a50e0e;background:#fce8e6;padding:10px;border-radius:8px}.filter-summary{padding:10px 12px;background:#f1f5fb;border-radius:8px;font-size:12px}.filter-summary.warning{color:#8b1e1e;background:#fce8e6}.hidden-results{margin:18px 0;padding:14px 16px;background:#fff;border:1px solid #e3e6eb;border-radius:12px}.hidden-results summary{cursor:pointer;font-weight:700;color:#3c4043}.hidden-intro{font-size:12px;color:#687078}.hidden-result{padding:12px 0;border-top:1px dashed #e5e8ec}.exclusion-reason{padding:9px 11px;background:#fff7e6;border-radius:7px;font-size:12px}footer{color:#687078;font-size:11px;margin-top:20px}@media print{body{padding:0;background:#fff}.query,header{break-inside:avoid}}
 </style></head><body>
@@ -2467,8 +2568,14 @@ $('run-report').addEventListener('click', async () => {
   }
 
   const maxPages = Math.max(1, Math.min(10, Number($('max-pages').value) || 3));
-  const period = $('period').value;
-  const periodLabel = $('period').selectedOptions[0].textContent;
+  let periodSelection;
+  try { periodSelection = getPeriodSelection(); }
+  catch (error) {
+    refreshPeriodControls();
+    setStatus($('run-status'), error.message || String(error), 'error');
+    return;
+  }
+  const { period, dateRange, periodLabel } = periodSelection;
   const googleSearchMinIntervalSeconds = normalizeGoogleSearchMinInterval($('google-search-min-interval-seconds').value);
   $('google-search-min-interval-seconds').value = String(googleSearchMinIntervalSeconds);
   const selectedBackend = $('search-backend').value;
@@ -2503,6 +2610,9 @@ $('run-report').addEventListener('click', async () => {
   $('run-report').disabled = true;
   $('chatgpt-region-filter-enabled').disabled = true;
   $('google-search-min-interval-seconds').disabled = true;
+  $('period').disabled = true;
+  $('period-start-date').disabled = true;
+  $('period-end-date').disabled = true;
   $('search-backend').disabled = true;
   $('two-captcha-api-key').disabled = true;
   $('save-two-captcha-key').disabled = true;
@@ -2519,12 +2629,14 @@ $('run-report').addEventListener('click', async () => {
   setStatus($('run-status'), `Подготавливаю профиль «${profile.name}» для отчёта…`);
   addLog(`Профиль для этого запуска зафиксирован: «${profile.name}» (${selectedKey}).`);
   addLog(`Выбрано запросов: ${queryList.length}.`);
+  addLog(`Период поиска: ${periodLabel}${dateRange ? ` (фильтр Google: ${buildGoogleDateRangeFilter(dateRange)})` : ''}.`);
   addLog(`Язык и регион передаются прямо в ссылке поиска: hl=${profile.interfaceLang || '—'}, gl=${profile.region || '—'}, lr=${profile.resultLangs || '—'}.`);
 
   const twoCaptchaRequestMeta = [];
   const report = {
     profile: { ...profile },
     periodLabel,
+    periodSelection: { type: period === 'custom' ? 'custom_date_range' : 'relative', value: period, startDate: dateRange?.start || null, endDate: dateRange?.end || null },
     googleSearchMinIntervalSeconds,
     searchBackend,
     createdAt: new Date().toLocaleString('ru-RU'),
@@ -2562,7 +2674,7 @@ $('run-report').addEventListener('click', async () => {
       const queryReport = { query, pages: [], error: '' };
       report.queries.push(queryReport);
       addLog(`Запрос ${queryIndex + 1}/${queryList.length}: ${query}`);
-      let nextUrl = createSearchUrl(query, profile, period, 0);
+      let nextUrl = createSearchUrl(query, profile, period, 0, dateRange);
       if (isTwoCaptchaBackend) {
         try {
           const apiResult = isTwoCaptchaScrape
@@ -2784,6 +2896,9 @@ $('run-report').addEventListener('click', async () => {
     $('run-report').disabled = false;
     $('chatgpt-region-filter-enabled').disabled = false;
     $('google-search-min-interval-seconds').disabled = false;
+    $('period').disabled = false;
+    $('period-start-date').disabled = false;
+    $('period-end-date').disabled = false;
     $('search-backend').disabled = false;
     $('two-captcha-api-key').disabled = false;
     $('save-two-captcha-key').disabled = false;

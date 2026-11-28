@@ -17,12 +17,17 @@ function extractFunction(startMarker, endMarker, returnName) {
   return new Function(`${source.slice(start, end)}\nreturn ${returnName};`)();
 }
 
-test('release version and manifest are prepared for v1.9.4', () => {
-  assert.equal(manifest.version, '1.9.4');
+test('release version and manifest are prepared for v1.9.5', () => {
+  assert.equal(manifest.version, '1.9.5');
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.permissions.includes('clipboardWrite'), false);
   assert.equal(manifest.permissions.includes('webRequest'), true);
   assert.match(manifest.description, /Google Search API/);
+  assert.match(html, /id="period-start-date"/);
+  assert.match(html, /id="period-end-date"/);
+  assert.match(html, /value="custom"/);
+  assert.match(source, /google-region-monitor:period-start/);
+  assert.match(source, /google-region-monitor:period-end/);
 });
 
 test('developer console UI, scripts, styles and tests are removed', () => {

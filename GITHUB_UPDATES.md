@@ -1,4 +1,13 @@
-# GitHub update instructions — v1.9.4
+# GitHub update instructions — v1.9.5
+
+## 1.9.5 — custom date range for Google search
+
+- Added a custom date-range option beside the existing relative periods (hour, 24 hours, week, month, year, and all time).
+- The start and end dates are sent to Google through the `tbs=cdr:1,cd_min:...,cd_max:...` filter.
+- The end date is included in the selected calendar range. Invalid dates and reversed ranges are rejected before report generation.
+- The selected range is applied consistently to browser search, 2Captcha Google Search API, 2Captcha Scrape, standalone query links, and every paginated Google URL.
+- HTML reports show the exact selected dates and retain them in machine-readable metadata fields.
+- Automated tests cover the generated Google filter and invalid date ranges.
 
 ## 1.9.4 — prefer direct 2Captcha/HTML URLs before Google redirects
 

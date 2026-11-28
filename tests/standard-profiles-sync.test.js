@@ -25,9 +25,9 @@ function createContext() {
   const end = sidepanelSource.indexOf('function getProfileByKey', start);
   assert.ok(start >= 0 && end > start, 'profile helper section should exist');
   vm.runInContext(sidepanelSource.slice(start, end), context, { filename: 'sidepanel-profile-helpers.js' });
-  const searchUrlStart = sidepanelSource.indexOf('function createSearchUrl');
-  const searchUrlEnd = sidepanelSource.indexOf('// The standalone query links', searchUrlStart);
-  assert.ok(searchUrlStart >= 0 && searchUrlEnd > searchUrlStart, 'Google search URL helper should exist');
+  const searchUrlStart = sidepanelSource.indexOf('function parseDateInputValue');
+  const searchUrlEnd = sidepanelSource.indexOf('function setDefaultCustomDateRange', searchUrlStart);
+  assert.ok(searchUrlStart >= 0 && searchUrlEnd > searchUrlStart, 'Google search date and URL helpers should exist');
   vm.runInContext(sidepanelSource.slice(searchUrlStart, searchUrlEnd), context, { filename: 'sidepanel-search-url.js' });
   const writerStart = sidepanelSource.indexOf('function slugify');
   const writerEnd = sidepanelSource.indexOf('function downloadJsonFile', writerStart);
@@ -185,4 +185,21 @@ test('standalone Google query URL omits period filter for all-time searches', ()
   assert.equal(url.searchParams.has('tbs'), false);
   assert.equal(url.searchParams.has('lr'), false);
   assert.equal(url.searchParams.has('start'), false);
+});
+
+
+test('custom Google search date range uses cdr with inclusive calendar dates', () => {
+  const url = new URL(context.createSearchUrl('example query', {
+    interfaceLang: 'en', resultLangs: 'en', region: 'GB'
+  }, 'custom', 0, { start: '2026-11-27', end: '2026-11-28' }));
+
+  assert.equal(url.searchParams.get('tbs'), 'cdr:1,cd_min:11/27/2026,cd_max:11/28/2026');
+  assert.equal(url.searchParams.get('q'), 'example query');
+  assert.equal(url.searchParams.get('gl'), 'GB');
+});
+
+test('custom Google search date range rejects missing, impossible and reversed dates', () => {
+  assert.throws(() => context.buildGoogleDateRangeFilter({ start: '', end: '2026-11-28' }), /Выберите начальную и конечную даты/);
+  assert.throws(() => context.buildGoogleDateRangeFilter({ start: '2026-02-30', end: '2026-03-01' }), /Выберите начальную и конечную даты/);
+  assert.throws(() => context.buildGoogleDateRangeFilter({ start: '2026-11-29', end: '2026-11-28' }), /не может быть позже/);
 });
