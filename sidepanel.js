@@ -68,7 +68,7 @@ function applyStandardProfileOverrides(items, overrides = {}) {
 }
 function profileFunctionalValues(profile) {
   const values = profileValues(profile);
-  return { interfaceLang: values.interfaceLang, resultLangs: values.resultLangs, region: values.region, queryGroups: values.queryGroups };
+  return { interfaceLang: values.interfaceLang, resultLangs: values.resultLangs, region: values.region, excludedDomains: values.excludedDomains, queryGroups: values.queryGroups };
 }
 function sameFunctionalProfileValues(a, b) { return JSON.stringify(profileFunctionalValues(a)) === JSON.stringify(profileFunctionalValues(b)); }
 async function loadBundledStandardProfiles() {
@@ -172,6 +172,31 @@ function updateProfileActionButtons() {
   if ($('publish-profile')) $('publish-profile').hidden = !(profile?.profileType === 'user' && hasToken);
 }
 function normalizeQueries(value) { return value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean); }
+function normalizeExcludedDomains(value) {
+  const values = Array.isArray(value)
+    ? value
+    : String(value || '').split(/[\s,;]+/);
+  const domains = [];
+  const seen = new Set();
+  for (const rawValue of values) {
+    let candidate = String(rawValue || '').trim().toLowerCase();
+    if (!candidate) continue;
+    candidate = candidate.replace(/^\*\./, '').replace(/^\.*/, '');
+    try {
+      const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(candidate) ? candidate : `https://${candidate}`);
+      if (!['http:', 'https:'].includes(url.protocol)) continue;
+      const hostname = url.hostname.toLowerCase().replace(/^www\./, '').replace(/\.$/, '');
+      if (!hostname || hostname.length > 253 || !/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*$/i.test(hostname)) continue;
+      if (!seen.has(hostname)) {
+        seen.add(hostname);
+        domains.push(hostname);
+      }
+    } catch (_) {
+      // Ignore malformed entries; they must never affect a search URL.
+    }
+  }
+  return domains;
+}
 function profileValues(profile) {
   const queryGroups = normalizeProfileQueryGroups(profile);
   return {
@@ -180,6 +205,7 @@ function profileValues(profile) {
     interfaceLang: String(profile.interfaceLang || '').trim(),
     resultLangs: String(Array.isArray(profile.resultLangs) ? profile.resultLangs.join(', ') : profile.resultLangs || '').trim(),
     region: String(profile.region || '').trim().toUpperCase(),
+    excludedDomains: normalizeExcludedDomains(profile.excludedDomains),
     queryGroups,
     queries: queryGroups.flatMap((group) => group.queries)
   };
@@ -426,6 +452,7 @@ function loadProfileIntoForm() {
   const values = profileValues(profile);
   $('profile-name').value = values.name;
   $('profile-group').value = values.profileGroup;
+  $('excluded-domains').value = values.excludedDomains.join('\n');
   populateLocaleControls(values);
   renderQueryGroupsEditor(values.queryGroups);
   $('save-status').textContent = '';
@@ -442,6 +469,7 @@ function readProfileFromForm() {
     interfaceLang: $('interface-lang').value.trim(),
     resultLangs: $('results-langs').value.trim(),
     region: $('search-region').value.trim().toUpperCase(),
+    excludedDomains: normalizeExcludedDomains($('excluded-domains').value),
     queryGroups,
     queries: queryGroups.flatMap((group) => group.queries)
   };
@@ -1146,6 +1174,10 @@ function createReportHtml(report) {
       : filter.status === 'disabled'
         ? `<p class="filter-summary"><b>Проверка региональности СМИ:</b> отключена пользователем; результаты включены без фильтрации ChatGPT.</p>`
         : `<p class="filter-summary"><b>Проверка региональности СМИ:</b> пропущена — ссылок для проверки нет.</p>`;
+  const domainFilter = report.domainFilter || { status: 'disabled', excludedDomains: 0, excludedUniqueLinks: 0, excludedResultEntries: 0 };
+  const domainFilterSummary = domainFilter.status === 'completed'
+    ? `<p class=\"filter-summary\"><b>Фильтр доменов профиля:</b> применено доменов: ${Number(domainFilter.excludedDomains || 0)}; исключено уникальных ссылок: ${Number(domainFilter.excludedUniqueLinks || 0)} (удалено вхождений: ${Number(domainFilter.excludedResultEntries || 0)}). Адреса исключённых ссылок не сохраняются в отчёте.</p>`
+    : '';
   const gotoResolution = report.googleGotoResolution || { total: 0, resolved: 0, unresolved: 0, fromJson: 0, fromHtml: 0, fromRedirect: 0, domainHints: 0 };
   const gotoSummary = gotoResolution.total || gotoResolution.fromJson || gotoResolution.fromHtml
     ? `<p class=\"filter-summary\"><b>Ссылки Google /goto:</b> прямых URL из JSON 2captcha — ${Number(gotoResolution.fromJson || 0)}; из HTML — ${Number(gotoResolution.fromHtml || 0)}; получено через перенаправление Google — ${Number(gotoResolution.fromRedirect || 0)}; не разрешено — ${Number(gotoResolution.unresolved || 0)} из ${Number(gotoResolution.total || 0)}. Для ${Number(gotoResolution.domainHints || 0)} неразрешённых ссылок найден домен сайта (это подсказка, а не точная ссылка на статью).</p>`
@@ -1182,7 +1214,7 @@ function createReportHtml(report) {
 <style>
 :root{font-family:Arial,Helvetica,sans-serif;color:#202124;background:#f7f8fa}body{margin:0;padding:28px;max-width:1100px;margin-inline:auto}header{padding:22px;background:#fff;border:1px solid #e3e6eb;border-radius:14px;margin-bottom:22px}h1{font-size:24px;margin:0 0 10px}h2{font-size:19px;margin:0 0 14px}h3{font-size:15px;margin:6px 0}p{line-height:1.5}.meta,.url{font-size:12px;color:#687078;overflow-wrap:anywhere}.url-hint{margin-top:4px;color:#7a5a16;font-size:11px}.query{padding:18px;background:#fff;border:1px solid #e3e6eb;border-radius:14px;margin:16px 0}.page{border-top:1px solid #e9ecef;padding-top:12px;margin-top:14px}.result{padding:12px 0;border-top:1px dashed #e5e8ec}.result:first-of-type{border-top:0}.result-number{font-size:11px;color:#687078}.result a{color:#1558b0;text-decoration:none}.result a:hover{text-decoration:underline}.result p{margin:7px 0}.warning{color:#a50e0e;background:#fce8e6;padding:10px;border-radius:8px}.filter-summary{padding:10px 12px;background:#f1f5fb;border-radius:8px;font-size:12px}.filter-summary.warning{color:#8b1e1e;background:#fce8e6}.hidden-results{margin:18px 0;padding:14px 16px;background:#fff;border:1px solid #e3e6eb;border-radius:12px}.hidden-results summary{cursor:pointer;font-weight:700;color:#3c4043}.hidden-intro{font-size:12px;color:#687078}.hidden-result{padding:12px 0;border-top:1px dashed #e5e8ec}.exclusion-reason{padding:9px 11px;background:#fff7e6;border-radius:7px;font-size:12px}footer{color:#687078;font-size:11px;margin-top:20px}@media print{body{padding:0;background:#fff}.query,header{break-inside:avoid}}
 </style></head><body>
-<header><h1>Отчёт мониторинга Google</h1><p><b>Профиль:</b> ${escapeHtml(report.profile.name)}<br><b>Язык интерфейса:</b> ${escapeHtml(report.profile.interfaceLang || 'не задан')}<br><b>Языки результатов:</b> ${escapeHtml(report.profile.resultLangs || 'без фильтра')}<br><b>Регион:</b> ${escapeHtml(report.profile.region || 'по умолчанию')}<br><b>Передача настроек:</b> язык, страна и фильтр языка передаются прямо в ссылке поиска (hl, gl, lr)<br><b>Похожие результаты:</b> ${report.searchBackend === '2captcha' ? 'параметр filter=0 не используется в Google Search API' : report.searchBackend === '2captcha-scrape' ? 'параметр filter=0 передаётся в URL Google' : 'запрошено включение (filter=0)'}<br><b>Период:</b> ${escapeHtml(report.periodLabel)}<br><b>Источник выдачи:</b> ${report.searchBackend === '2captcha' ? '2Captcha Google Search API' : report.searchBackend === '2captcha-scrape' ? '2Captcha Scrape (HTML постранично)' : 'Браузер пользователя'}<br><b>Минимальный интервал Google:</b> ${report.searchBackend.startsWith('2captcha') ? `не применяется; максимум ${Number(report.twoCaptchaMaxConcurrentTasks || 1)} одновременных заданий` : `${Number(report.googleSearchMinIntervalSeconds ?? 2)} сек.`}<br><b>Создан:</b> ${escapeHtml(report.createdAt)}<br><b>Выбрано запросов:</b> ${report.selectedQueryCount || report.queries.length}<br><b>Запросов начато:</b> ${Number(report.startedQueryCount ?? report.queries.length)}<br><b>Статус:</b> ${report.stoppedByUser ? 'Остановлен пользователем; включены уже собранные результаты' : report.googleBlocked ? 'Google ограничил запросы; сохранены ранее собранные результаты' : 'Завершён'}</p>${filterSummary}${gotoSummary}</header>
+<header><h1>Отчёт мониторинга Google</h1><p><b>Профиль:</b> ${escapeHtml(report.profile.name)}<br><b>Язык интерфейса:</b> ${escapeHtml(report.profile.interfaceLang || 'не задан')}<br><b>Языки результатов:</b> ${escapeHtml(report.profile.resultLangs || 'без фильтра')}<br><b>Регион:</b> ${escapeHtml(report.profile.region || 'по умолчанию')}<br><b>Передача настроек:</b> язык, страна и фильтр языка передаются прямо в ссылке поиска (hl, gl, lr)<br><b>Похожие результаты:</b> ${report.searchBackend === '2captcha' ? 'параметр filter=0 не используется в Google Search API' : report.searchBackend === '2captcha-scrape' ? 'параметр filter=0 передаётся в URL Google' : 'запрошено включение (filter=0)'}<br><b>Период:</b> ${escapeHtml(report.periodLabel)}<br><b>Источник выдачи:</b> ${report.searchBackend === '2captcha' ? '2Captcha Google Search API' : report.searchBackend === '2captcha-scrape' ? '2Captcha Scrape (HTML постранично)' : 'Браузер пользователя'}<br><b>Минимальный интервал Google:</b> ${report.searchBackend.startsWith('2captcha') ? `не применяется; максимум ${Number(report.twoCaptchaMaxConcurrentTasks || 1)} одновременных заданий` : `${Number(report.googleSearchMinIntervalSeconds ?? 2)} сек.`}<br><b>Создан:</b> ${escapeHtml(report.createdAt)}<br><b>Выбрано запросов:</b> ${report.selectedQueryCount || report.queries.length}<br><b>Запросов начато:</b> ${Number(report.startedQueryCount ?? report.queries.length)}<br><b>Статус:</b> ${report.stoppedByUser ? 'Остановлен пользователем; включены уже собранные результаты' : report.googleBlocked ? 'Google ограничил запросы; сохранены ранее собранные результаты' : 'Завершён'}</p>${domainFilterSummary}${filterSummary}${gotoSummary}</header>
 ${rows}
 ${hiddenSection}
 <footer>Отчёт создан расширением Google Region Monitor. Ссылки на результаты открываются в новых вкладках.</footer></body></html>`;
@@ -1251,6 +1283,51 @@ function normalizeRegionFilterUrl(value) {
   } catch (_) {
     return String(value || '').trim();
   }
+}
+
+function getReportResultHostnames(result) {
+  const hostnames = [];
+  for (const value of [result?.url, result?.siteUrlHint]) {
+    try {
+      const url = new URL(String(value || ''));
+      if (!['http:', 'https:'].includes(url.protocol)) continue;
+      const hostname = url.hostname.toLowerCase().replace(/^www\./, '').replace(/\.$/, '');
+      if (hostname && !hostnames.includes(hostname)) hostnames.push(hostname);
+    } catch (_) { /* An unresolved/non-URL result cannot be matched by hostname. */ }
+  }
+  return hostnames;
+}
+
+function filterReportResultsByExcludedDomains(report, profile) {
+  const excludedDomains = normalizeExcludedDomains(profile?.excludedDomains);
+  if (!excludedDomains.length) {
+    return { status: 'disabled', excludedDomains: 0, excludedUniqueLinks: 0, excludedResultEntries: 0 };
+  }
+  const excludedUniqueKeys = new Set();
+  let excludedResultEntries = 0;
+  for (const queryReport of report.queries || []) {
+    for (const page of queryReport.pages || []) {
+      const kept = [];
+      for (const result of page.results || []) {
+        const matches = getReportResultHostnames(result).some((hostname) => excludedDomains.some((domain) => (
+          hostname === domain || hostname.endsWith(`.${domain}`)
+        )));
+        if (matches) {
+          excludedResultEntries++;
+          excludedUniqueKeys.add(normalizeRegionFilterUrl(result.url) || String(result.url || ''));
+        } else {
+          kept.push(result);
+        }
+      }
+      page.results = kept;
+    }
+  }
+  return {
+    status: 'completed',
+    excludedDomains: excludedDomains.length,
+    excludedUniqueLinks: excludedUniqueKeys.size,
+    excludedResultEntries
+  };
 }
 
 function collectUniqueReportLinks(report) {
@@ -3060,6 +3137,12 @@ $('run-report').addEventListener('click', async () => {
     } else {
       addLog('Ссылок Google /goto нет; преобразование не требуется.');
     }
+    report.domainFilter = filterReportResultsByExcludedDomains(report, profile);
+    if (report.domainFilter.status === 'completed') {
+      addLog(`Фильтр доменов профиля: исключено ${report.domainFilter.excludedUniqueLinks} уникальных ссылок (${report.domainFilter.excludedResultEntries} вхождений) по ${report.domainFilter.excludedDomains} доменам. Список исключённых ссылок в отчёт не добавляется.`);
+    } else {
+      addLog('Фильтр доменов профиля не задан; результаты не удалялись.');
+    }
     if (chatGPTFilterEnabled) {
       addLog('Ссылки проверены. Перед созданием HTML-отчёта проверяю региональную принадлежность СМИ через ChatGPT.');
       report.mediaFilter = await filterReportLinksByRegionWithChatGPT(report, profile);
@@ -3433,6 +3516,7 @@ function profileToConfigEntry(profile, id) {
     interfaceLang: profile.interfaceLang || '',
     resultLangs: profile.resultLangs || '',
     region: profile.region || '',
+    excludedDomains: Array.isArray(profile.excludedDomains) ? [...profile.excludedDomains] : [],
     profileGroup: profile.hasLocalMetadataOverride ? profile.originalStandardProfileGroup : (profile.profileGroup || ''),
     queryGroupsRevision: 2,
     queryGroups: normalizeProfileQueryGroups(profile).map((group) => ({ id: group.id, name: group.name, queries: [...group.queries] })),
@@ -3586,6 +3670,7 @@ $('save-standard-profile').addEventListener('click', async () => {
     interfaceLang: $('interface-lang').value.trim(),
     resultLangs: $('results-langs').value.trim(),
     region: $('search-region').value.trim().toUpperCase(),
+    excludedDomains: normalizeExcludedDomains($('excluded-domains').value),
     queryGroups: readQueryGroupsFromEditor(),
     queries: readQueryGroupsFromEditor().flatMap((group) => group.queries)
   };

@@ -48,6 +48,7 @@ input, textarea, select {
 }
 input:focus, textarea:focus, select:focus { border-color: #8ab4f8; box-shadow: 0 0 0 2px #e8f0fe; }
 textarea { resize: vertical; min-height: 115px; line-height: 1.55; }
+#excluded-domains { min-height: 64px; font: 11px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; }
 .field-help { margin: 5px 0 0; color: var(--muted); font-size: 10.5px; }
 .profile-select-row { display: grid; grid-template-columns: 1fr 36px; gap: 7px; }
 .icon-button { border: 1px solid var(--line); border-radius: 8px; background: #fff; font-size: 20px; line-height: 1; }

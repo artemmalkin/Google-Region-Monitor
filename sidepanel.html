@@ -65,6 +65,10 @@
         <select id="results-lang-add"></select>
         <input id="results-langs" type="hidden">
         <p class="field-help">Можно выбрать несколько языков. Если ничего не выбрано, Google покажет результаты на любых языках.</p>
+
+        <label class="field-label" for="excluded-domains">Домены сайтов, исключаемых из итогового отчёта</label>
+        <textarea id="excluded-domains" rows="3" placeholder="facebook.com, instagram.com"></textarea>
+        <p class="field-help">Укажите домены по одному на строку (можно также через запятую). После сбора Google результаты этих сайтов и их поддоменов удаляются программно перед формированием отчёта. Это не меняет поисковый запрос Google; исключённые ссылки отдельно в отчёте не показываются.</p>
       </div>
 
       <div class="card">

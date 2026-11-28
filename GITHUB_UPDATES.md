@@ -1,4 +1,11 @@
-# GitHub update instructions — v1.9.6
+# GitHub update instructions — v1.9.7
+
+## 1.9.7 — profile domain exclusions during report assembly
+
+- Added a per-profile list of excluded website domains (one per line or comma-separated), preserved through profile editing, export, and import.
+- After Google results are collected and Google `/goto` links are resolved, matching results are removed programmatically from the report data. No `-site:` or other exclusion operator is added to Google queries.
+- Exclusions match the configured domain and all its subdomains. Removed links are not added to ChatGPT's expandable hidden-results section or included in the final HTML; the report shows counts only.
+- The setting is supported by user profiles and published standard profiles. Existing profiles without the field continue to work unchanged.
 
 ## 1.9.6 — configurable parallel 2Captcha tasks
 

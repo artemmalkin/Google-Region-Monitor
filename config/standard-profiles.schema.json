@@ -95,6 +95,14 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 100
+          },
+          "excludedDomains": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 253
+            },
+            "uniqueItems": true
           }
         },
         "additionalProperties": true

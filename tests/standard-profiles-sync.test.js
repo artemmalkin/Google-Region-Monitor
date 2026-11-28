@@ -118,11 +118,12 @@ test('forced GitHub sync persists the revision marker in the local profile cache
 
 test('GitHub profile serialization writes the current query-group revision', () => {
   const entry = vm.runInContext(`profileToConfigEntry({
-    id: 'argentina', name: 'Аргентина', interfaceLang: 'es', resultLangs: 'es', region: 'AR',
+    id: 'argentina', name: 'Аргентина', interfaceLang: 'es', resultLangs: 'es', region: 'AR', excludedDomains: ['facebook.com'],
     queryGroups: [{ id: 'main', name: 'Основные запросы', queries: ['проверочный запрос'] }]
   }, 'argentina')`, context);
 
   assert.equal(entry.queryGroupsRevision, 2);
+  assert.deepEqual(Array.from(entry.excludedDomains), ['facebook.com']);
   assert.deepEqual(Array.from(entry.queries), ['проверочный запрос']);
 });
 
