@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-28T18:55:32.364Z",
+  "updatedAt": "2026-11-28T19:05:43.782Z",
   "profiles": [
     {
       "id": "argentina",
@@ -209,7 +209,7 @@
             "\"rosatom\" -site:facebook.com",
             "rosatom -site:facebook.com",
             "rosatom",
-            "site:kevesko.vn rosatom"
+            "site:kevesko.vn \"rosatom\""
           ]
         },
         {
@@ -239,7 +239,7 @@
         "\"rosatom\" -site:facebook.com",
         "rosatom -site:facebook.com",
         "rosatom",
-        "site:kevesko.vn rosatom",
+        "site:kevesko.vn \"rosatom\"",
         "Westinghouse OR EDF OR Framatome OR KHNP OR CNNC điện hạt nhân Việt Nam",
         "điện hạt nhân lò phản ứng mô-đun nhỏ",
         "ý kiến công chúng về điện hạt nhân"
