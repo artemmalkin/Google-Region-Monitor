@@ -1,4 +1,10 @@
-# GitHub update instructions — v1.9.7
+# GitHub update instructions — v1.9.8
+
+## 1.9.8 — refreshed bundled standard profiles
+
+- Replaced the bundled standard-profile catalog with the supplied current snapshot dated 28 November 2026.
+- Kept all 19 profile IDs; refreshed the interface language and search groups/queries for Vietnam.
+- Preserved v1.9.7 programmatic domain exclusions at report-assembly time; no exclusion operators are added to Google queries.
 
 ## 1.9.7 — profile domain exclusions during report assembly
 

@@ -1,4 +1,4 @@
-# Google Region Monitor — Chrome extension v1.9.6
+# Google Region Monitor — Chrome extension v1.9.8
 
 Расширение собирает результаты Google Search по готовым страновым профилям и сохраняет их в удобный HTML-отчёт.
 

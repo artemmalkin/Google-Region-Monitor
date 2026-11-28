@@ -252,6 +252,10 @@ function normalizeRemoteProfile(raw, index) {
     interfaceLang: String(raw.interfaceLang || '').trim(),
     resultLangs: resultLangs.trim(),
     region: String(raw.region || '').trim().toUpperCase(),
+    // Preserve profile-level post-search domain exclusions through remote sync.
+    excludedDomains: Array.isArray(raw.excludedDomains)
+      ? raw.excludedDomains.map((item) => String(item || '').trim()).filter(Boolean)
+      : [],
     ...(Object.prototype.hasOwnProperty.call(raw, 'profileGroup') ? { profileGroup: String(raw.profileGroup || '').trim() } : {}),
     ...(queryGroupsRevision !== undefined ? { queryGroupsRevision } : {}),
     queryGroups,

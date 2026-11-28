@@ -1287,7 +1287,9 @@ function normalizeRegionFilterUrl(value) {
 
 function getReportResultHostnames(result) {
   const hostnames = [];
-  for (const value of [result?.url, result?.siteUrlHint]) {
+  // Google scrape backends may retain the destination only in display metadata
+  // while a /goto URL is unresolved. Inspect every available URL-shaped hint.
+  for (const value of [result?.url, result?.siteUrlHint, result?.displayUrl, result?.displayedUrl, result?.sourceUrl]) {
     try {
       const url = new URL(String(value || ''));
       if (!['http:', 'https:'].includes(url.protocol)) continue;
@@ -3149,6 +3151,17 @@ $('run-report').addEventListener('click', async () => {
     } else {
       addLog('Сбор Google завершён. Проверка региональности через ChatGPT отключена пользователем; все результаты включаются в отчёт.');
       report.mediaFilter = { status: 'disabled', checkedLinks: 0, excludedUniqueLinks: 0, excludedResultEntries: 0, error: '' };
+    }
+    // Final pass immediately before report assembly. This is intentionally a
+    // post-processing filter and never changes the Google query string.
+    const finalDomainFilter = filterReportResultsByExcludedDomains(report, profile);
+    if (finalDomainFilter.status === 'completed') {
+      report.domainFilter = {
+        status: 'completed',
+        excludedDomains: finalDomainFilter.excludedDomains,
+        excludedUniqueLinks: Number(report.domainFilter?.excludedUniqueLinks || 0) + finalDomainFilter.excludedUniqueLinks,
+        excludedResultEntries: Number(report.domainFilter?.excludedResultEntries || 0) + finalDomainFilter.excludedResultEntries
+      };
     }
     if (isTwoCaptchaBackend) {
       const previousStatsRecord = await chrome.storage.local.get({ twoCaptchaLastReportStats: null });
