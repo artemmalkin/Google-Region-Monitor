@@ -15,6 +15,14 @@ const googleUrlHelpers = (() => {
   };`)(URL);
 })();
 
+function getTaskScheduler(maxConcurrentTasks = 3, stopped = false) {
+  const start = source.indexOf('let activeTwoCaptchaTasks = 0;');
+  const end = source.indexOf('async function searchGoogleVia2Captcha(url, apiKey, maxPages, apiLog = []) {', start);
+  assert.notEqual(start, -1, 'Task scheduler not found');
+  assert.notEqual(end, -1, 'Task scheduler end not found');
+  return new Function('twoCaptchaMaxConcurrentTasks', 'stopRequested', `${source.slice(start, end)}\nreturn { withTwoCaptchaTaskSlot, runWithConcurrency };`)(maxConcurrentTasks, stopped);
+}
+
 function extractFunction(startMarker, endMarker, returnName, injected = {}) {
   const start = source.indexOf(startMarker);
   const end = source.indexOf(endMarker, start);
@@ -80,11 +88,13 @@ class FakeDOMParser {
 }
 
 function getSearchFunction(overrides = {}) {
+  const limit = Number(overrides.twoCaptchaMaxConcurrentTasks) || 3;
+  const scheduler = getTaskScheduler(limit);
   return extractFunction(
     'async function searchGoogleVia2Captcha(url, apiKey, maxPages, apiLog = []) {',
     "$('stop-monitor').addEventListener('click'",
     'searchGoogleVia2Captcha',
-    { ...googleUrlHelpers, fetch: async () => { throw new Error('fetch not mocked'); }, setTimeout: immediateTimeout, stopRequested: false, DOMParser: FakeDOMParser, ...overrides }
+    { ...googleUrlHelpers, ...scheduler, twoCaptchaMaxConcurrentTasks: limit, fetch: async () => { throw new Error('fetch not mocked'); }, setTimeout: immediateTimeout, stopRequested: false, DOMParser: FakeDOMParser, ...overrides }
   );
 }
 
@@ -108,19 +118,21 @@ function payloadForRange(pageStart, pageEnd, { structured = true, html = true } 
 test('multi-page google_search uses one API task with page_num equal to the selected page count', async () => {
   const calls = [];
   const mockFetch = async (url, options) => {
-    const body = JSON.parse(options.body);
-    calls.push({ url, body });
+    const body = JSON.parse(options.body || '{}');
+    calls.push({ url, method: options.method, body });
+    if (options.method === 'POST') return response({ status: 'pending', response_id: 'task-1' });
     return response(payloadForRange(1, 5));
   };
   const result = await getSearchFunction({ fetch: mockFetch })(
     'https://www.google.com/search?q=example&hl=en&gl=nl&num=10&filter=0&start=0', 'test-key', 5
   );
 
-  assert.equal(calls.length, 1, 'all requested pages are collected in one billable task');
-  assert.equal(calls[0].body.task_type, 'google_search');
-  assert.equal(calls[0].body.page_num, 5);
-  assert.equal(calls[0].body.with_html, true);
-  const requestUrl = new URL(calls[0].body.url);
+  const createRequest = calls.find((call) => call.method === 'POST');
+  assert.equal(calls.filter((call) => call.method === 'POST').length, 1, 'all requested pages are collected in one billable task');
+  assert.equal(createRequest.body.task_type, 'google_search');
+  assert.equal(createRequest.body.page_num, 5);
+  assert.equal(createRequest.body.with_html, true);
+  const requestUrl = new URL(createRequest.body.url);
   assert.equal(requestUrl.searchParams.has('start'), false);
   assert.equal(requestUrl.searchParams.has('num'), false);
   assert.equal(requestUrl.searchParams.has('filter'), false);
@@ -138,10 +150,61 @@ test('multi-page google_search uses one API task with page_num equal to the sele
   assert.equal(result.tasks[0].pagesRequested, 5);
 });
 
+
+
+test('google_search retries overloaded task creation after Retry-After without exceeding configured concurrency', async () => {
+  const calls = [];
+  const delays = [];
+  let createAttempts = 0;
+  const mockFetch = async (url, options) => {
+    calls.push({ url, method: options.method });
+    if (options.method === 'POST') {
+      createAttempts++;
+      if (createAttempts === 1) return response({ status: 'error', error: 'Service overloaded' }, 503, { 'retry-after': '7' });
+      return response({ status: 'pending', response_id: 'task-after-overload' }, 201);
+    }
+    return response(payloadForRange(1, 1, { html: false }));
+  };
+  const result = await getSearchFunction({
+    fetch: mockFetch,
+    twoCaptchaMaxConcurrentTasks: 1,
+    setTimeout: (callback, ms) => { delays.push(ms); callback(); return 0; }
+  })(
+    'https://www.google.com/search?q=overload', 'test-key', 1
+  );
+  assert.equal(calls.filter((call) => call.method === 'POST').length, 2);
+  assert.equal(calls.filter((call) => call.method === 'GET').length, 1);
+  assert.equal(delays.includes(7000), true);
+  assert.equal(result.tasks[0].retryCount, 1);
+  assert.equal(result.pages.length, 1);
+});
+
+test('global task scheduler caps concurrent workers and preserves result order', async () => {
+  const scheduler = getTaskScheduler(2);
+  let active = 0;
+  let maximumActive = 0;
+  const results = await scheduler.runWithConcurrency(
+    [0, 1, 2, 3, 4, 5],
+    6,
+    (value) => scheduler.withTwoCaptchaTaskSlot(async () => {
+      active++;
+      maximumActive = Math.max(maximumActive, active);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      active--;
+      return value * 10;
+    })
+  );
+  assert.equal(maximumActive, 2);
+  assert.deepEqual(results, [0, 10, 20, 30, 40, 50]);
+});
+
 test('missing pages in the combined response are reported without extra API tasks', async () => {
   const calls = [];
   const mockFetch = async (url, options) => {
-    calls.push(JSON.parse(options.body));
+    if (options.method === 'POST') {
+      calls.push(JSON.parse(options.body));
+      return response({ status: 'pending', response_id: 'task-missing' });
+    }
     return response({
       status: 'success', results: 124, task_param: { pages: 3 },
       groups: { organic: { items: [...organicItems(1, 7), ...organicItems(3, 5, 20)] } },
@@ -161,9 +224,12 @@ test('missing pages in the combined response are reported without extra API task
 
 test('HTML-only pages from a combined response fill pages missing from structured results', async () => {
   const mockFetch = async (url, options) => {
-    const body = JSON.parse(options.body);
-    assert.equal(body.page_num, 2);
-    assert.equal(body.with_html, true);
+    if (options.method === 'POST') {
+      const body = JSON.parse(options.body);
+      assert.equal(body.page_num, 2);
+      assert.equal(body.with_html, true);
+      return response({ status: 'pending', response_id: 'task-html-only' });
+    }
     return response({
       status: 'success', task_param: { pages: 2 },
       groups: { organic: { items: organicItems(1, 2) } },
@@ -182,14 +248,16 @@ test('HTML-only pages from a combined response fill pages missing from structure
 test('a direct URL in a structured 2Captcha field wins over the primary Google /goto URL', async () => {
   const gotoUrl = 'https://www.google.com/goto?url=opaque-structured&gsessionid=session';
   const directUrl = 'https://publisher.example/from-json';
-  const mockFetch = async () => response({
-    status: 'success',
-    task_param: { pages: 1 },
-    groups: { organic: { items: [{
-      title: 'Result with direct JSON target', url: gotoUrl, link: directUrl,
-      description: 'JSON result', position: 1, page_position: { page: 1, position: 1 }
-    }] } }
-  });
+  const mockFetch = async (url, options) => options.method === 'POST'
+    ? response({ status: 'pending', response_id: 'task-json-link' })
+    : response({
+      status: 'success',
+      task_param: { pages: 1 },
+      groups: { organic: { items: [{
+        title: 'Result with direct JSON target', url: gotoUrl, link: directUrl,
+        description: 'JSON result', position: 1, page_position: { page: 1, position: 1 }
+      }] } }
+    });
   const result = await getSearchFunction({ fetch: mockFetch })(
     'https://www.google.com/search?q=example', 'test-key', 1
   );
@@ -205,9 +273,11 @@ test('a direct data-url in Google HTML wins over /goto and retains a domain hint
     title: 'Result with direct HTML target', url: gotoUrl, dataUrl: directUrl,
     displayUrl: 'https://publisher.example › articles › result-title'
   }]);
-  const mockFetch = async () => response({
-    status: 'success', task_param: { pages: 2 }, groups: { organic: { items: [] } }, html: [html]
-  });
+  const mockFetch = async (url, options) => options.method === 'POST'
+    ? response({ status: 'pending', response_id: 'task-html-link' })
+    : response({
+      status: 'success', task_param: { pages: 2 }, groups: { organic: { items: [] } }, html: [html]
+    });
   const result = await getSearchFunction({ fetch: mockFetch })(
     'https://www.google.com/search?q=example', 'test-key', 2
   );
@@ -221,7 +291,10 @@ test('a direct data-url in Google HTML wins over /goto and retains a domain hint
 test('single-page search makes one API task and does not request HTML', async () => {
   let sentBody;
   const mockFetch = async (url, options) => {
-    sentBody = JSON.parse(options.body);
+    if (options.method === 'POST') {
+      sentBody = JSON.parse(options.body);
+      return response({ status: 'pending', response_id: 'task-single' });
+    }
     return response(payloadForRange(1, 1, { html: false }));
   };
   const result = await getSearchFunction({ fetch: mockFetch })(
@@ -254,24 +327,26 @@ test('pending synchronous task is polled by response_id instead of being recreat
 test('API diagnostics record one combined page_num task and redact the API key', async () => {
   const apiLog = [];
   const mockFetch = async (url, options) => {
-    const body = JSON.parse(options.body);
-    assert.equal(body.page_num, 2);
-    return response(payloadForRange(1, 2, { html: true }), 200, {
-      'content-type': 'application/json',
-      'x-debug': JSON.stringify({ response_id: 'diagnostic-combined' })
-    });
+    if (options.method === 'POST') {
+      const body = JSON.parse(options.body);
+      assert.equal(body.page_num, 2);
+      return response({ status: 'pending', response_id: 'diagnostic-combined' });
+    }
+    return response(payloadForRange(1, 2, { html: true }));
   };
   const result = await getSearchFunction({ fetch: mockFetch })(
     'https://www.google.com/search?q=diagnostic', 'secret-test-key', 2, apiLog
   );
   const requests = apiLog.filter((event) => event.type === 'request');
   const responses = apiLog.filter((event) => event.type === 'response');
-  assert.equal(requests.length, 1);
-  assert.equal(responses.length, 1);
-  assert.equal(requests[0].body.page_num, 2);
-  assert.equal(new URL(requests[0].body.url).searchParams.has('start'), false);
-  assert.equal(requests[0].headers.Authorization, 'Bearer [REDACTED]');
-  assert.equal(responses[0].httpStatus, 200);
+  assert.equal(requests.filter((event) => event.method === 'POST').length, 1);
+  assert.equal(requests.filter((event) => event.method === 'GET').length, 1);
+  assert.equal(responses.length, 2);
+  const createEvent = requests.find((event) => event.method === 'POST');
+  assert.equal(createEvent.body.page_num, 2);
+  assert.equal(new URL(createEvent.body.url).searchParams.has('start'), false);
+  assert.equal(createEvent.headers.Authorization, 'Bearer [REDACTED]');
+  assert.equal(responses.every((event) => event.httpStatus === 200), true);
   assert.equal(result.tasks.length, 1);
   assert.equal(result.tasks[0].responseId, 'diagnostic-combined');
   assert.equal(JSON.stringify(apiLog).includes('secret-test-key'), false);

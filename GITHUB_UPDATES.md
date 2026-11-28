@@ -1,4 +1,13 @@
-# GitHub update instructions — v1.9.5
+# GitHub update instructions — v1.9.6
+
+## 1.9.6 — configurable parallel 2Captcha tasks
+
+- Added a persisted global 2Captcha task concurrency setting (1–10, default 3).
+- Google Search API queries run concurrently; Scrape page and query tasks run concurrently while sharing the same global ceiling. Output order remains stable.
+- Scrape task creation now uses asynchronous `/tasks/request` and retrieves the result by `response_id`.
+- HTTP 503 task creation retries only after `Retry-After` confirms the task was not created. Safe polling retries use backoff; ambiguous POST network failures are not retried to avoid billable duplicates.
+- Added regression tests for the concurrency ceiling, 503 retries, and stable output ordering.
+
 
 ## 1.9.5 — custom date range for Google search
 
@@ -71,7 +80,7 @@
 - Requests ran sequentially with a 750 ms pause; a 3–10-page query used up to three API tasks.
 - Absolute `page_position.page` numbering was preserved and missing pages were reported rather than fabricated.
 
-## 1.9.6
+## Earlier 1.9.6 — one-task pagination implementation
 
 - A single `google_search` task requested the selected range with `page_num` and `with_html: true`.
 - HTML-derived organic results were merged with structured results, and pages missing from the API response were reported rather than invented.

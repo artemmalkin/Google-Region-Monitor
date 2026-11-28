@@ -15,6 +15,14 @@ const googleUrlHelpers = (() => {
   };`)(URL);
 })();
 
+function getTaskScheduler(maxConcurrentTasks = 3, stopped = false) {
+  const start = source.indexOf('let activeTwoCaptchaTasks = 0;');
+  const end = source.indexOf('async function searchGoogleVia2Captcha(url, apiKey, maxPages, apiLog = []) {', start);
+  assert.notEqual(start, -1, 'Task scheduler not found');
+  assert.notEqual(end, -1, 'Task scheduler end not found');
+  return new Function('twoCaptchaMaxConcurrentTasks', 'stopRequested', `${source.slice(start, end)}\nreturn { withTwoCaptchaTaskSlot, runWithConcurrency };`)(maxConcurrentTasks, stopped);
+}
+
 function extractFunction(startMarker, endMarker, returnName, injected = {}) {
   const start = source.indexOf(startMarker);
   const end = source.indexOf(endMarker, start);
@@ -75,26 +83,29 @@ function apiResponse(payload, status = 200, headers = {}) {
 }
 
 function getScrapeFunction(overrides = {}) {
+  const limit = Number(overrides.twoCaptchaMaxConcurrentTasks) || 3;
+  const scheduler = getTaskScheduler(limit);
   return extractFunction(
     'async function searchGoogleVia2CaptchaScrape(url, apiKey, maxPages, apiLog = []) {',
     "$('stop-monitor').addEventListener('click'",
     'searchGoogleVia2CaptchaScrape',
-    { ...googleUrlHelpers, fetch: async () => { throw new Error('fetch not mocked'); }, setTimeout: immediateTimeout, stopRequested: false, DOMParser: FakeDOMParser, ...overrides }
+    { ...googleUrlHelpers, ...scheduler, twoCaptchaMaxConcurrentTasks: limit, fetch: async () => { throw new Error('fetch not mocked'); }, setTimeout: immediateTimeout, stopRequested: false, DOMParser: FakeDOMParser, ...overrides }
   );
 }
 
-test('Scrape performs one sequential raw-HTML task per requested Google page and preserves filters', async () => {
+test('Scrape performs page tasks in parallel and preserves filters and page order', async () => {
   const calls = [];
   const mockFetch = async (url, options) => {
-    const body = JSON.parse(options.body);
-    calls.push({ url, options, body });
-    const page = Number(new URL(body.url).searchParams.get('start') || 0) / 10 + 1;
-    return apiResponse({ status: 'success', http_code: 200, headers: { 'content-type': 'text/html' }, body: htmlPage(organicItems(page, 3)) }, 200, {
-      'content-type': 'application/json',
-      'x-debug': JSON.stringify({ response_id: `scrape-${page}` })
-    });
+    if (options.method === 'POST') {
+      const body = JSON.parse(options.body);
+      calls.push({ url, options, body });
+      const page = Number(new URL(body.url).searchParams.get('start') || 0) / 10 + 1;
+      return apiResponse({ status: 'pending', response_id: `scrape-${page}` }, 201);
+    }
+    const page = Number(String(url).split('/').pop().replace('scrape-', ''));
+    return apiResponse({ status: 'success', http_code: 200, headers: { 'content-type': 'text/html' }, body: htmlPage(organicItems(page, 3)) });
   };
-  const result = await getScrapeFunction({ fetch: mockFetch })(
+  const result = await getScrapeFunction({ fetch: mockFetch, twoCaptchaMaxConcurrentTasks: 3 })(
     'https://www.google.com/search?q=example&hl=id&gl=ID&lr=lang_id&tbs=qdr%3Aw&filter=0&num=10',
     'test-key', 3
   );
@@ -121,14 +132,14 @@ test('Scrape performs one sequential raw-HTML task per requested Google page and
 
 test('Scrape API exchange log captures response HTML and redacts the API key', async () => {
   const apiLog = [];
-  const mockFetch = async (url, options) => apiResponse({ status: 'success', http_code: 200, body: htmlPage(organicItems(1, 1)) }, 200, {
-    'x-debug': JSON.stringify({ response_id: 'diagnostic-scrape' })
-  });
+  const mockFetch = async (url, options) => options.method === 'POST'
+    ? apiResponse({ status: 'pending', response_id: 'diagnostic-scrape' }, 201)
+    : apiResponse({ status: 'success', http_code: 200, body: htmlPage(organicItems(1, 1)) });
   await getScrapeFunction({ fetch: mockFetch })(
     'https://www.google.com/search?q=diagnostic', 'secret-scrape-key', 1, apiLog
   );
   const request = apiLog.find((item) => item.type === 'request');
-  const response = apiLog.find((item) => item.type === 'response');
+  const response = apiLog.find((item) => item.type === 'response' && item.endpoint.includes('/tasks/result/'));
   assert.equal(request.body.task_type, 'scrape');
   assert.equal(request.headers.Authorization, 'Bearer [REDACTED]');
   assert.equal(response.httpStatus, 200);
@@ -177,7 +188,9 @@ test('Scrape does not misclassify ordinary Google SERP scripts as a CAPTCHA', as
       };
     }
   }
-  const mockFetch = async () => apiResponse({ status: 'success', http_code: 200, body: realGoogleScriptHtml });
+  const mockFetch = async (url, options) => options.method === 'POST'
+    ? apiResponse({ status: 'pending', response_id: 'real-html' }, 201)
+    : apiResponse({ status: 'success', http_code: 200, body: realGoogleScriptHtml });
   const result = await getScrapeFunction({ fetch: mockFetch, DOMParser: ModernGoogleDomParser, ...googleUrlHelpers })(
     'https://www.google.com/search?q=example&tbs=qdr%3Aw', 'test-key', 1
   );
@@ -190,11 +203,14 @@ test('Scrape does not misclassify ordinary Google SERP scripts as a CAPTCHA', as
 
 test('Scrape stops pagination when Google returns an automated-traffic page', async () => {
   let calls = 0;
-  const mockFetch = async () => {
-    calls++;
+  const mockFetch = async (url, options) => {
+    if (options.method === 'POST') {
+      calls++;
+      return apiResponse({ status: 'pending', response_id: 'blocked-page' }, 201);
+    }
     return apiResponse({ status: 'success', http_code: 200, body: htmlPage([], 'Our systems have detected unusual traffic from your computer network.') });
   };
-  const result = await getScrapeFunction({ fetch: mockFetch })(
+  const result = await getScrapeFunction({ fetch: mockFetch, twoCaptchaMaxConcurrentTasks: 1 })(
     'https://www.google.com/search?q=blocked&tbs=qdr%3Aw', 'test-key', 4
   );
   assert.equal(calls, 1);
@@ -203,7 +219,7 @@ test('Scrape stops pagination when Google returns an automated-traffic page', as
   assert.match(result.errors[0].message, /CAPTCHA|ограничение/i);
 });
 
-test('Scrape polls a pending sync task using response_id without duplicating the task', async () => {
+test('Scrape polls a pending async task using response_id without duplicating the task', async () => {
   const calls = [];
   const mockFetch = async (url, options) => {
     calls.push({ url, method: options.method });
@@ -222,11 +238,61 @@ test('Scrape polls a pending sync task using response_id without duplicating the
   assert.equal(result.pages[0].results.length, 2);
 });
 
+
+test('Scrape retries task creation after HTTP 503 using Retry-After', async () => {
+  let postCount = 0;
+  const apiLog = [];
+  const mockFetch = async (url, options) => {
+    if (options.method === 'POST') {
+      postCount++;
+      if (postCount === 1) return apiResponse({ status: 'error', error: 'Service overloaded' }, 503, { 'retry-after': '7' });
+      return apiResponse({ status: 'pending', response_id: 'after-overload' }, 201);
+    }
+    return apiResponse({ status: 'success', http_code: 200, body: htmlPage(organicItems(1, 1)) });
+  };
+  const result = await getScrapeFunction({ fetch: mockFetch })(
+    'https://www.google.com/search?q=overloaded', 'test-key', 1, apiLog
+  );
+  assert.equal(postCount, 2);
+  assert.equal(result.tasks[0].retryCount, 1);
+  const retry = apiLog.find((item) => item.type === 'retry');
+  assert.equal(retry.delayMs, 7000);
+  assert.equal(result.pagesReceived, 1);
+});
+
+test('Scrape honours the configured global concurrency ceiling', async () => {
+  let activeRequests = 0;
+  let maxActiveRequests = 0;
+  const pageForTask = new Map();
+  const mockFetch = async (url, options) => {
+    if (options.method === 'POST') {
+      const body = JSON.parse(options.body);
+      const page = Number(new URL(body.url).searchParams.get('start') || 0) / 10 + 1;
+      const responseId = `limited-${page}`;
+      pageForTask.set(responseId, page);
+      activeRequests++;
+      maxActiveRequests = Math.max(maxActiveRequests, activeRequests);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      activeRequests--;
+      return apiResponse({ status: 'pending', response_id: responseId }, 201);
+    }
+    const responseId = String(url).split('/').pop();
+    const page = pageForTask.get(responseId);
+    return apiResponse({ status: 'success', http_code: 200, body: htmlPage(organicItems(page, 1)) });
+  };
+  const result = await getScrapeFunction({ fetch: mockFetch, twoCaptchaMaxConcurrentTasks: 2 })(
+    'https://www.google.com/search?q=concurrency', 'test-key', 5
+  );
+  assert.equal(maxActiveRequests, 2);
+  assert.equal(result.pagesReceived, 5);
+  assert.deepEqual(result.pages.map((page) => page.results[0].url), [1, 2, 3, 4, 5].map((page) => `https://example.com/page-${page}-1`));
+});
+
 test('Scrape backend remains available in the normal monitoring UI', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'sidepanel.html'), 'utf8');
   const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'manifest.json'), 'utf8'));
   assert.match(html, /<option value="2captcha-scrape">2Captcha Scrape/);
-  assert.equal(manifest.version, '1.9.5');
+  assert.equal(manifest.version, '1.9.6');
   assert.match(source, /task_type: 'scrape'/);
   assert.match(source, /searchGoogleVia2CaptchaScrape/);
 });

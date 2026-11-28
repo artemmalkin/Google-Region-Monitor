@@ -849,7 +849,7 @@ function refreshPeriodControls() {
 
 // The standalone query links always point to the first Google results page.
 // Changing the time selection refreshes their URLs without touching any tab
-// used by report generation or its sequential pagination workflow.
+// used by browser-mode report generation or its sequential browser pagination workflow.
 setDefaultCustomDateRange();
 $('period').addEventListener('change', refreshPeriodControls);
 $('period-start-date').addEventListener('change', refreshPeriodControls);
@@ -1182,7 +1182,7 @@ function createReportHtml(report) {
 <style>
 :root{font-family:Arial,Helvetica,sans-serif;color:#202124;background:#f7f8fa}body{margin:0;padding:28px;max-width:1100px;margin-inline:auto}header{padding:22px;background:#fff;border:1px solid #e3e6eb;border-radius:14px;margin-bottom:22px}h1{font-size:24px;margin:0 0 10px}h2{font-size:19px;margin:0 0 14px}h3{font-size:15px;margin:6px 0}p{line-height:1.5}.meta,.url{font-size:12px;color:#687078;overflow-wrap:anywhere}.url-hint{margin-top:4px;color:#7a5a16;font-size:11px}.query{padding:18px;background:#fff;border:1px solid #e3e6eb;border-radius:14px;margin:16px 0}.page{border-top:1px solid #e9ecef;padding-top:12px;margin-top:14px}.result{padding:12px 0;border-top:1px dashed #e5e8ec}.result:first-of-type{border-top:0}.result-number{font-size:11px;color:#687078}.result a{color:#1558b0;text-decoration:none}.result a:hover{text-decoration:underline}.result p{margin:7px 0}.warning{color:#a50e0e;background:#fce8e6;padding:10px;border-radius:8px}.filter-summary{padding:10px 12px;background:#f1f5fb;border-radius:8px;font-size:12px}.filter-summary.warning{color:#8b1e1e;background:#fce8e6}.hidden-results{margin:18px 0;padding:14px 16px;background:#fff;border:1px solid #e3e6eb;border-radius:12px}.hidden-results summary{cursor:pointer;font-weight:700;color:#3c4043}.hidden-intro{font-size:12px;color:#687078}.hidden-result{padding:12px 0;border-top:1px dashed #e5e8ec}.exclusion-reason{padding:9px 11px;background:#fff7e6;border-radius:7px;font-size:12px}footer{color:#687078;font-size:11px;margin-top:20px}@media print{body{padding:0;background:#fff}.query,header{break-inside:avoid}}
 </style></head><body>
-<header><h1>Отчёт мониторинга Google</h1><p><b>Профиль:</b> ${escapeHtml(report.profile.name)}<br><b>Язык интерфейса:</b> ${escapeHtml(report.profile.interfaceLang || 'не задан')}<br><b>Языки результатов:</b> ${escapeHtml(report.profile.resultLangs || 'без фильтра')}<br><b>Регион:</b> ${escapeHtml(report.profile.region || 'по умолчанию')}<br><b>Передача настроек:</b> язык, страна и фильтр языка передаются прямо в ссылке поиска (hl, gl, lr)<br><b>Похожие результаты:</b> ${report.searchBackend === '2captcha' ? 'параметр filter=0 не используется в Google Search API' : report.searchBackend === '2captcha-scrape' ? 'параметр filter=0 передаётся в URL Google' : 'запрошено включение (filter=0)'}<br><b>Период:</b> ${escapeHtml(report.periodLabel)}<br><b>Источник выдачи:</b> ${report.searchBackend === '2captcha' ? '2Captcha Google Search API' : report.searchBackend === '2captcha-scrape' ? '2Captcha Scrape (HTML постранично)' : 'Браузер пользователя'}<br><b>Минимальный интервал Google:</b> ${report.searchBackend.startsWith('2captcha') ? 'не применяется; API-задания выполняются последовательно' : `${Number(report.googleSearchMinIntervalSeconds ?? 2)} сек.`}<br><b>Создан:</b> ${escapeHtml(report.createdAt)}<br><b>Выбрано запросов:</b> ${report.selectedQueryCount || report.queries.length}<br><b>Запросов начато:</b> ${report.queries.length}<br><b>Статус:</b> ${report.stoppedByUser ? 'Остановлен пользователем; включены уже собранные результаты' : report.googleBlocked ? 'Google ограничил запросы; сохранены ранее собранные результаты' : 'Завершён'}</p>${filterSummary}${gotoSummary}</header>
+<header><h1>Отчёт мониторинга Google</h1><p><b>Профиль:</b> ${escapeHtml(report.profile.name)}<br><b>Язык интерфейса:</b> ${escapeHtml(report.profile.interfaceLang || 'не задан')}<br><b>Языки результатов:</b> ${escapeHtml(report.profile.resultLangs || 'без фильтра')}<br><b>Регион:</b> ${escapeHtml(report.profile.region || 'по умолчанию')}<br><b>Передача настроек:</b> язык, страна и фильтр языка передаются прямо в ссылке поиска (hl, gl, lr)<br><b>Похожие результаты:</b> ${report.searchBackend === '2captcha' ? 'параметр filter=0 не используется в Google Search API' : report.searchBackend === '2captcha-scrape' ? 'параметр filter=0 передаётся в URL Google' : 'запрошено включение (filter=0)'}<br><b>Период:</b> ${escapeHtml(report.periodLabel)}<br><b>Источник выдачи:</b> ${report.searchBackend === '2captcha' ? '2Captcha Google Search API' : report.searchBackend === '2captcha-scrape' ? '2Captcha Scrape (HTML постранично)' : 'Браузер пользователя'}<br><b>Минимальный интервал Google:</b> ${report.searchBackend.startsWith('2captcha') ? `не применяется; максимум ${Number(report.twoCaptchaMaxConcurrentTasks || 1)} одновременных заданий` : `${Number(report.googleSearchMinIntervalSeconds ?? 2)} сек.`}<br><b>Создан:</b> ${escapeHtml(report.createdAt)}<br><b>Выбрано запросов:</b> ${report.selectedQueryCount || report.queries.length}<br><b>Запросов начато:</b> ${Number(report.startedQueryCount ?? report.queries.length)}<br><b>Статус:</b> ${report.stoppedByUser ? 'Остановлен пользователем; включены уже собранные результаты' : report.googleBlocked ? 'Google ограничил запросы; сохранены ранее собранные результаты' : 'Завершён'}</p>${filterSummary}${gotoSummary}</header>
 ${rows}
 ${hiddenSection}
 <footer>Отчёт создан расширением Google Region Monitor. Ссылки на результаты открываются в новых вкладках.</footer></body></html>`;
@@ -1513,15 +1513,28 @@ $('chatgpt-region-reasoning-effort').addEventListener('change', async (event) =>
 
 const SEARCH_BACKEND_SETTING = 'googleSearchBackend';
 const TWO_CAPTCHA_KEY_SETTING = 'twoCaptchaApiKey';
+const TWO_CAPTCHA_CONCURRENCY_SETTING = 'twoCaptchaMaxConcurrentTasks';
+const TWO_CAPTCHA_DEFAULT_CONCURRENCY = 3;
+const TWO_CAPTCHA_MAX_CONCURRENCY = 10;
+let twoCaptchaMaxConcurrentTasks = TWO_CAPTCHA_DEFAULT_CONCURRENCY;
+
+function normalizeTwoCaptchaConcurrency(value) {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed)) return TWO_CAPTCHA_DEFAULT_CONCURRENCY;
+  return Math.max(1, Math.min(TWO_CAPTCHA_MAX_CONCURRENCY, Math.round(parsed)));
+}
 
 async function loadSearchBackendSettings() {
   const stored = await chrome.storage.local.get({
     [SEARCH_BACKEND_SETTING]: 'browser',
     [TWO_CAPTCHA_KEY_SETTING]: '',
+    [TWO_CAPTCHA_CONCURRENCY_SETTING]: TWO_CAPTCHA_DEFAULT_CONCURRENCY,
     twoCaptchaLastReportStats: null
   });
   $('search-backend').value = ['2captcha', '2captcha-scrape'].includes(stored[SEARCH_BACKEND_SETTING]) ? stored[SEARCH_BACKEND_SETTING] : 'browser';
   $('two-captcha-api-key').value = stored[TWO_CAPTCHA_KEY_SETTING] || '';
+  twoCaptchaMaxConcurrentTasks = normalizeTwoCaptchaConcurrency(stored[TWO_CAPTCHA_CONCURRENCY_SETTING]);
+  $('two-captcha-max-concurrent-tasks').value = String(twoCaptchaMaxConcurrentTasks);
   $('two-captcha-settings').hidden = !$('search-backend').value.startsWith('2captcha');
   renderTwoCaptchaStats(stored.twoCaptchaLastReportStats || null);
   $('two-captcha-stats-updated').textContent = stored[TWO_CAPTCHA_KEY_SETTING]
@@ -1532,6 +1545,17 @@ $('search-backend').addEventListener('change', async (event) => {
   const backend = ['2captcha', '2captcha-scrape'].includes(event.target.value) ? event.target.value : 'browser';
   $('two-captcha-settings').hidden = !backend.startsWith('2captcha');
   await chrome.storage.local.set({ [SEARCH_BACKEND_SETTING]: backend });
+});
+$('two-captcha-max-concurrent-tasks').addEventListener('change', async (event) => {
+  const limit = normalizeTwoCaptchaConcurrency(event.target.value);
+  event.target.value = String(limit);
+  twoCaptchaMaxConcurrentTasks = limit;
+  try {
+    await chrome.storage.local.set({ [TWO_CAPTCHA_CONCURRENCY_SETTING]: limit });
+    setStatus($('run-status'), `Лимит одновременных заданий 2Captcha сохранён: ${limit}.`, 'success');
+  } catch (error) {
+    setStatus($('run-status'), `Не удалось сохранить лимит заданий 2Captcha: ${error.message || String(error)}`, 'error');
+  }
 });
 $('save-two-captcha-key').addEventListener('click', async () => {
   const key = $('two-captcha-api-key').value.trim();
@@ -1743,6 +1767,42 @@ function downloadLastTwoCaptchaApiLog() {
 }
 $('download-api-log').addEventListener('click', downloadLastTwoCaptchaApiLog);
 
+// The user-configured limit is global across all query and page tasks.
+// 2Captcha does not publish a universal numeric concurrency cap for Scraper API.
+let activeTwoCaptchaTasks = 0;
+const twoCaptchaTaskWaiters = [];
+
+async function withTwoCaptchaTaskSlot(work, shouldStop = () => false) {
+  while (activeTwoCaptchaTasks >= twoCaptchaMaxConcurrentTasks) {
+    if (shouldStop()) throw new Error('Мониторинг остановлен до отправки задания 2Captcha.');
+    await new Promise((resolve) => twoCaptchaTaskWaiters.push(resolve));
+  }
+  if (shouldStop()) throw new Error('Мониторинг остановлен до отправки задания 2Captcha.');
+  activeTwoCaptchaTasks++;
+  try {
+    return await work();
+  } finally {
+    activeTwoCaptchaTasks = Math.max(0, activeTwoCaptchaTasks - 1);
+    // Wake every waiter: they re-check the limit and stop flag before acquiring
+    // a slot. Broadcasting also prevents queued workers hanging after Stop.
+    twoCaptchaTaskWaiters.splice(0).forEach((resolve) => resolve());
+  }
+}
+
+async function runWithConcurrency(items, concurrency, worker, shouldStop = () => false) {
+  const list = Array.from(items || []);
+  const results = new Array(list.length);
+  let nextIndex = 0;
+  const workerCount = Math.max(1, Math.min(list.length || 1, Math.floor(Number(concurrency) || 1)));
+  await Promise.all(Array.from({ length: workerCount }, async () => {
+    while (nextIndex < list.length && !shouldStop()) {
+      const index = nextIndex++;
+      results[index] = await worker(list[index], index);
+    }
+  }));
+  return results;
+}
+
 async function searchGoogleVia2Captcha(url, apiKey, maxPages, apiLog = []) {
   function redactApiLogValue(value, propertyName = '') {
     if (/authorization/i.test(propertyName)) return 'Bearer [REDACTED]';
@@ -1788,6 +1848,7 @@ async function searchGoogleVia2Captcha(url, apiKey, maxPages, apiLog = []) {
       url: taskSpec.url,
       startedAt: new Date().toISOString(),
       responseId: '',
+      retryCount: 0,
       pageStart: taskSpec.pageStart,
       pageEnd: taskSpec.pageEnd,
       apiPageEnd: Number.isInteger(taskSpec.apiPageEnd) ? taskSpec.apiPageEnd : taskSpec.pageStart + pagesRequested - 1,
@@ -1867,89 +1928,173 @@ async function searchGoogleVia2Captcha(url, apiKey, maxPages, apiLog = []) {
       url: taskSpec.url,
       format: 'json',
       data_format: 'json',
-      timeout: 120,
       with_ai: false
     };
     // One google_search task can return all selected pages (1–10) via page_num.
     if (Number.isInteger(taskSpec.pageNum)) body.page_num = taskSpec.pageNum;
     if (taskSpec.withHtml) body.with_html = true;
 
-    const requestUrl = 'https://scraper.2captcha.com/tasks/sync';
-    const requestOptions = {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-        'Accept': 'application/json'
-      },
-      body: JSON.stringify(body)
-    };
-    recordApiLog({
-      type: 'request',
-      endpoint: requestUrl,
-      method: 'POST',
-      headers: { Authorization: 'Bearer [REDACTED]', 'Content-Type': 'application/json', Accept: 'application/json' },
-      body,
-      requestedPageRange: { from: taskSpec.pageStart, to: taskMeta.apiPageEnd },
-      includedPageRange: { from: taskSpec.pageStart, to: taskSpec.pageEnd }
-    });
-    let response;
-    try {
-      response = await fetch(requestUrl, requestOptions);
-    } catch (cause) {
-      recordApiLog({ type: 'network_error', endpoint: requestUrl, method: 'POST', message: cause?.message || String(cause) });
-      const error = new Error(`Не удалось связаться с 2Captcha: ${cause?.message || String(cause)}`);
-      error.taskMeta = taskMeta;
-      throw error;
-    }
+    const requestUrl = 'https://scraper.2captcha.com/tasks/request';
+    return withTwoCaptchaTaskSlot(async () => {
+      let taskCreated = false;
+      let creationPayload = null;
 
-    let result = await readPayload(response, taskMeta);
-    // A synchronous 408 means the same task is pending. Poll its response_id;
-    // do not create duplicate Google Search tasks.
-    if (result.pending) {
-      if (!taskMeta.responseId) {
-        const error = new Error('2Captcha оставил задание в ожидании, но не вернул response_id для получения результата.');
+      // A 503 Service overloaded response explicitly means the task was not
+      // created, so retrying after Retry-After cannot create a duplicate task.
+      for (let attempt = 0; attempt < 4; attempt++) {
+        if (typeof stopRequested !== 'undefined' && stopRequested) break;
+        recordApiLog({
+          type: 'request', endpoint: requestUrl, method: 'POST',
+          headers: { Authorization: 'Bearer [REDACTED]', 'Content-Type': 'application/json', Accept: 'application/json' },
+          body,
+          requestedPageRange: { from: taskSpec.pageStart, to: taskMeta.apiPageEnd },
+          includedPageRange: { from: taskSpec.pageStart, to: taskSpec.pageEnd },
+          attempt: attempt + 1
+        });
+
+        let response;
+        try {
+          response = await fetch(requestUrl, {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${apiKey}`,
+              'Content-Type': 'application/json',
+              'Accept': 'application/json'
+            },
+            body: JSON.stringify(body)
+          });
+        } catch (cause) {
+          recordApiLog({ type: 'network_error', endpoint: requestUrl, method: 'POST', message: cause?.message || String(cause) });
+          const error = new Error(`Не удалось отправить задание 2Captcha: ${cause?.message || String(cause)}. Запрос автоматически не повторён, чтобы не создать платный дубликат при потерянном ответе сервера.`);
+          error.taskMeta = taskMeta;
+          throw error;
+        }
+
+        const raw = await response.text();
+        recordApiLog({
+          type: 'response', endpoint: requestUrl, httpStatus: response.status,
+          statusText: response.statusText || '', headers: safeResponseHeaders(response), body: raw
+        });
+        try { creationPayload = raw ? JSON.parse(raw) : {}; }
+        catch (_) {
+          const error = new Error(`2Captcha вернул не JSON при создании задания (HTTP ${response.status}): ${raw.slice(0, 300)}`);
+          error.taskMeta = taskMeta;
+          throw error;
+        }
+        readDebugHeader(response, taskMeta);
+        if (creationPayload?.response_id && !taskMeta.responseId) taskMeta.responseId = String(creationPayload.response_id);
+
+        if (response.status === 503 && !taskMeta.responseId && attempt < 3) {
+          const retryAfter = response.headers?.get?.('Retry-After');
+          const retrySeconds = retryAfter && Number.isFinite(Number(retryAfter))
+            ? Math.max(0, Number(retryAfter))
+            : (retryAfter ? Math.max(0, (Date.parse(retryAfter) - Date.now()) / 1000) : NaN);
+          const delayMs = Number.isFinite(retrySeconds)
+            ? Math.ceil(retrySeconds * 1000)
+            : Math.min(30000, 3000 * (2 ** attempt));
+          taskMeta.retryCount++;
+          recordApiLog({ type: 'retry', endpoint: requestUrl, reason: 'HTTP 503 Service overloaded', attempt: attempt + 1, delayMs, retryAfter: retryAfter || null });
+          await new Promise((resolve) => setTimeout(resolve, delayMs));
+          continue;
+        }
+
+        if (response.status === 408 && taskMeta.responseId) {
+          taskCreated = true;
+          break;
+        }
+        if (!response.ok) {
+          const message = creationPayload?.error || creationPayload?.message || `HTTP ${response.status}`;
+          const error = new Error(response.status === 503
+            ? `2Captcha временно перегружен: ${message}${response.headers?.get?.('Retry-After') ? `; Retry-After: ${response.headers.get('Retry-After')}` : ''}`
+            : `Ошибка создания задания 2Captcha: ${message}`);
+          error.taskMeta = taskMeta;
+          error.httpStatus = response.status;
+          throw error;
+        }
+        if (!taskMeta.responseId) {
+          const error = new Error('2Captcha принял ответ без response_id; результат задания нельзя безопасно запросить.');
+          error.taskMeta = taskMeta;
+          throw error;
+        }
+        taskCreated = true;
+        break;
+      }
+
+      if (!taskCreated) {
+        const error = new Error(typeof stopRequested !== 'undefined' && stopRequested
+          ? 'Мониторинг остановлен до создания задания 2Captcha.'
+          : 'Не удалось создать задание 2Captcha после повторных попыток при перегрузке сервиса.');
         error.taskMeta = taskMeta;
         throw error;
       }
-      let completed = false;
-      for (let attempt = 0; attempt < 40; attempt++) {
+
+      let completedPayload = null;
+      let transientPollFailures = 0;
+      for (let attempt = 0; attempt < 120; attempt++) {
         if (typeof stopRequested !== 'undefined' && stopRequested) break;
         await new Promise((resolve) => setTimeout(resolve, 3000));
         const pollUrl = `https://scraper.2captcha.com/tasks/result/${encodeURIComponent(taskMeta.responseId)}`;
         recordApiLog({ type: 'request', endpoint: pollUrl, method: 'GET', headers: { Accept: 'application/json' } });
         let pollResponse;
         try {
-          pollResponse = await fetch(pollUrl, { method: 'GET', headers: { 'Accept': 'application/json' } });
+          pollResponse = await fetch(pollUrl, { method: 'GET', headers: { Accept: 'application/json' } });
         } catch (cause) {
           recordApiLog({ type: 'network_error', endpoint: pollUrl, method: 'GET', message: cause?.message || String(cause) });
+          if (transientPollFailures++ < 5) {
+            const delayMs = Math.min(15000, 2000 * (2 ** (transientPollFailures - 1)));
+            recordApiLog({ type: 'retry', endpoint: pollUrl, reason: 'Сетевая ошибка при опросе результата', attempt: transientPollFailures, delayMs });
+            await new Promise((resolve) => setTimeout(resolve, delayMs));
+            attempt--;
+            continue;
+          }
           const error = new Error(`Не удалось получить результат задания 2Captcha: ${cause?.message || String(cause)}`);
           error.taskMeta = taskMeta;
           throw error;
         }
-        result = await readPayload(pollResponse, taskMeta);
-        if (!result.pending) {
-          completed = true;
-          break;
+
+        if ([429, 500, 502, 503, 504].includes(pollResponse.status) && transientPollFailures < 5) {
+          transientPollFailures++;
+          const retryAfter = pollResponse.headers?.get?.('Retry-After');
+          const retrySeconds = retryAfter && Number.isFinite(Number(retryAfter))
+            ? Math.max(0, Number(retryAfter))
+            : (retryAfter ? Math.max(0, (Date.parse(retryAfter) - Date.now()) / 1000) : NaN);
+          const delayMs = Number.isFinite(retrySeconds)
+            ? Math.ceil(retrySeconds * 1000)
+            : Math.min(15000, 2000 * (2 ** (transientPollFailures - 1)));
+          recordApiLog({ type: 'retry', endpoint: pollUrl, reason: `HTTP ${pollResponse.status} при опросе результата`, attempt: transientPollFailures, delayMs, retryAfter: retryAfter || null });
+          await new Promise((resolve) => setTimeout(resolve, delayMs));
+          attempt--;
+          continue;
         }
+
+        const result = await readPayload(pollResponse, taskMeta);
+        if (result.pending) {
+          transientPollFailures = 0;
+          continue;
+        }
+        completedPayload = result.payload;
+        break;
       }
-      if (!completed) {
-        const error = new Error('Задание 2Captcha всё ещё выполняется или мониторинг остановлен; результат не получен.');
+
+      if (!completedPayload) {
+        const error = new Error(typeof stopRequested !== 'undefined' && stopRequested
+          ? 'Мониторинг остановлен до получения результата задания 2Captcha.'
+          : 'Задание 2Captcha всё ещё выполняется; превышено время ожидания результата.');
         error.taskMeta = taskMeta;
         throw error;
       }
-    }
 
-    const payload = result.payload;
-    const actualPages = Number(payload?.task_param?.pages);
-    taskMeta.serverPages = Number.isInteger(actualPages) && actualPages > 0 ? actualPages : null;
-    taskMeta.serverTaskUrl = typeof payload?.task_param?.url === 'string' ? payload.task_param.url : '';
-    taskMeta.status = String(payload?.status || '');
-    taskMeta.htmlPagesReceived = Array.isArray(payload?.html) ? payload.html.filter((item) => {
-      if (typeof item === 'string') return item.trim().length > 0;
-      return Boolean(item && typeof item === 'object' && String(item.html || item.body || item.content || '').trim());
-    }).length : 0;
-    return { payload, taskMeta };
+      const payload = completedPayload;
+      const actualPages = Number(payload?.task_param?.pages);
+      taskMeta.serverPages = Number.isInteger(actualPages) && actualPages > 0 ? actualPages : null;
+      taskMeta.serverTaskUrl = typeof payload?.task_param?.url === 'string' ? payload.task_param.url : '';
+      taskMeta.status = String(payload?.status || '');
+      taskMeta.htmlPagesReceived = Array.isArray(payload?.html) ? payload.html.filter((item) => {
+        if (typeof item === 'string') return item.trim().length > 0;
+        return Boolean(item && typeof item === 'object' && String(item.html || item.body || item.content || '').trim());
+      }).length : 0;
+      return { payload, taskMeta };
+    }, () => typeof stopRequested !== 'undefined' && stopRequested);
   }
 
   function pageFromItems(pageNumber, items, payload, pageBaseUrl) {
@@ -2133,14 +2278,8 @@ async function searchGoogleVia2Captcha(url, apiKey, maxPages, apiLog = []) {
   }];
 
   const errors = [];
-  for (let taskIndex = 0; taskIndex < taskPlan.length; taskIndex++) {
+  for (const taskSpec of taskPlan) {
     if (typeof stopRequested !== 'undefined' && stopRequested) break;
-    if (taskIndex > 0) {
-      // Keep API traffic sequential and spaced; never submit page-range jobs in parallel.
-      await new Promise((resolve) => setTimeout(resolve, 750));
-      if (typeof stopRequested !== 'undefined' && stopRequested) break;
-    }
-    const taskSpec = { ...taskPlan[taskIndex], withHtml: maxPages > 1 };
     let payload;
     let taskMeta;
     try {
@@ -2239,6 +2378,7 @@ async function searchGoogleVia2CaptchaScrape(url, apiKey, maxPages, apiLog = [])
       url: pageUrl.toString(),
       startedAt: new Date().toISOString(),
       responseId: '',
+      retryCount: 0,
       pageStart: pageNumber,
       pageEnd: pageNumber,
       apiPageEnd: pageNumber,
@@ -2282,6 +2422,7 @@ async function searchGoogleVia2CaptchaScrape(url, apiKey, maxPages, apiLog = [])
     catch (_) {
       const error = new Error(`2Captcha вернул не JSON для Scrape (HTTP ${response.status}): ${raw.slice(0, 300)}`);
       error.taskMeta = taskMeta;
+      error.httpStatus = response.status;
       throw error;
     }
     getResponseId(response, payload, taskMeta);
@@ -2295,6 +2436,7 @@ async function searchGoogleVia2CaptchaScrape(url, apiKey, maxPages, apiLog = [])
         ? `2Captcha временно перегружен${retryAfter ? `; повторите не раньше чем через ${retryAfter} сек.` : ''}: ${message}`
         : `Ошибка 2Captcha Scrape: ${message}`);
       error.taskMeta = taskMeta;
+      error.httpStatus = response.status;
       throw error;
     }
     if (payload?.status === 'error') {
@@ -2311,77 +2453,152 @@ async function searchGoogleVia2CaptchaScrape(url, apiKey, maxPages, apiLog = [])
   }
 
   async function performScrape(pageNumber, pageUrl, taskMeta) {
-    const endpoint = '/tasks/sync';
+    const endpoint = '/tasks/request';
     const requestUrl = `https://scraper.2captcha.com${endpoint}`;
     const body = {
       task_type: 'scrape',
       url: pageUrl.toString(),
       data_format: 'raw',
-      format: 'json',
-      timeout: 120
+      format: 'json'
     };
-    recordApiLog({
-      type: 'request', endpoint: requestUrl, method: 'POST',
-      headers: { Authorization: 'Bearer [REDACTED]', 'Content-Type': 'application/json', Accept: 'application/json' },
-      body,
-      requestedPageRange: { from: pageNumber, to: pageNumber }
-    });
-    let response;
-    try {
-      response = await fetch(requestUrl, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify(body)
-      });
-    } catch (cause) {
-      recordApiLog({ type: 'network_error', endpoint: requestUrl, method: 'POST', message: cause?.message || String(cause) });
-      const error = new Error(`Не удалось связаться с 2Captcha Scrape: ${cause?.message || String(cause)}`);
-      error.taskMeta = taskMeta;
-      throw error;
+
+    function retryDelayMs(response, attempt) {
+      const retryAfter = response?.headers?.get?.('Retry-After');
+      if (retryAfter) {
+        const seconds = Number(retryAfter);
+        if (Number.isFinite(seconds)) return Math.max(0, seconds * 1000);
+        const dateDelay = Date.parse(retryAfter) - Date.now();
+        if (Number.isFinite(dateDelay)) return Math.max(0, dateDelay);
+      }
+      return Math.min(30000, 3000 * (2 ** attempt));
     }
 
-    let result = await readApiResponse(response, taskMeta, requestUrl);
-    if (result.pending) {
-      if (!taskMeta.responseId) {
-        const error = new Error('Задание Scrape ожидает выполнения, но 2Captcha не вернул response_id.');
-        error.taskMeta = taskMeta;
-        throw error;
-      }
-      let completed = false;
-      for (let attempt = 0; attempt < 40; attempt++) {
-        if (typeof stopRequested !== 'undefined' && stopRequested) break;
-        await new Promise((resolve) => setTimeout(resolve, 3000));
-        const pollUrl = `https://scraper.2captcha.com/tasks/result/${encodeURIComponent(taskMeta.responseId)}`;
-        recordApiLog({ type: 'request', endpoint: pollUrl, method: 'GET', headers: { Accept: 'application/json' } });
-        let pollResponse;
-        try {
-          pollResponse = await fetch(pollUrl, { method: 'GET', headers: { Accept: 'application/json' } });
-        } catch (cause) {
-          recordApiLog({ type: 'network_error', endpoint: pollUrl, method: 'GET', message: cause?.message || String(cause) });
-          const error = new Error(`Не удалось получить результат Scrape: ${cause?.message || String(cause)}`);
+    return withTwoCaptchaTaskSlot(async () => {
+      let result = null;
+      for (let createAttempt = 0; createAttempt < 4; createAttempt++) {
+        if (typeof stopRequested !== 'undefined' && stopRequested) {
+          const error = new Error('Мониторинг остановлен до создания задания Scrape.');
           error.taskMeta = taskMeta;
           throw error;
         }
-        result = await readApiResponse(pollResponse, taskMeta, pollUrl);
-        if (!result.pending) { completed = true; break; }
+        recordApiLog({
+          type: 'request', endpoint: requestUrl, method: 'POST',
+          headers: { Authorization: 'Bearer [REDACTED]', 'Content-Type': 'application/json', Accept: 'application/json' },
+          body,
+          requestedPageRange: { from: pageNumber, to: pageNumber },
+          attempt: createAttempt + 1
+        });
+        let response;
+        try {
+          response = await fetch(requestUrl, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify(body)
+          });
+        } catch (cause) {
+          // A lost POST response is ambiguous: the service may already have created
+          // a paid task. Do not retry POST on a network error and risk duplicates.
+          recordApiLog({ type: 'network_error', endpoint: requestUrl, method: 'POST', message: cause?.message || String(cause) });
+          const error = new Error(`Не удалось связаться с 2Captcha Scrape: ${cause?.message || String(cause)}. Повтор POST отключён, чтобы не создать платный дубликат.`);
+          error.taskMeta = taskMeta;
+          throw error;
+        }
+
+        try {
+          result = await readApiResponse(response, taskMeta, requestUrl);
+          break;
+        } catch (error) {
+          if (error.httpStatus !== 503 || taskMeta.responseId || createAttempt >= 3) throw error;
+          const delayMs = retryDelayMs(response, createAttempt);
+          taskMeta.retryCount++;
+          recordApiLog({
+            type: 'retry', endpoint: requestUrl,
+            reason: 'HTTP 503 Service overloaded; service confirmed the task was not created',
+            attempt: createAttempt + 1,
+            delayMs,
+            retryAfter: response.headers?.get?.('Retry-After') || null
+          });
+          await new Promise((resolve) => setTimeout(resolve, delayMs));
+        }
       }
-      if (!completed) {
-        const error = new Error('Задание Scrape ещё выполняется или мониторинг остановлен; результат не получен.');
+
+      if (!result) {
+        const error = new Error('Не удалось создать задание Scrape после повторных попыток при перегрузке сервиса.');
         error.taskMeta = taskMeta;
         throw error;
       }
-    }
-    const payload = result.payload;
-    taskMeta.status = String(payload.status || '');
-    taskMeta.targetHttpCode = Number.isFinite(Number(payload.http_code)) ? Number(payload.http_code) : null;
-    const html = typeof payload.body === 'string' ? payload.body : '';
-    if (!html.trim()) {
-      const error = new Error(`Scrape страницы ${pageNumber} вернул пустое поле body.`);
-      error.taskMeta = taskMeta;
-      throw error;
-    }
-    taskMeta.htmlPagesReceived = 1;
-    return { payload, html };
+
+      if (result.pending) {
+        if (!taskMeta.responseId) {
+          const error = new Error('Задание Scrape ожидает выполнения, но 2Captcha не вернул response_id.');
+          error.taskMeta = taskMeta;
+          throw error;
+        }
+        let completed = false;
+        let transientPollFailures = 0;
+        for (let attempt = 0; attempt < 40; attempt++) {
+          if (typeof stopRequested !== 'undefined' && stopRequested) break;
+          await new Promise((resolve) => setTimeout(resolve, 3000));
+          const pollUrl = `https://scraper.2captcha.com/tasks/result/${encodeURIComponent(taskMeta.responseId)}`;
+          recordApiLog({ type: 'request', endpoint: pollUrl, method: 'GET', headers: { Accept: 'application/json' } });
+          let pollResponse;
+          try {
+            pollResponse = await fetch(pollUrl, { method: 'GET', headers: { Accept: 'application/json' } });
+          } catch (cause) {
+            recordApiLog({ type: 'network_error', endpoint: pollUrl, method: 'GET', message: cause?.message || String(cause) });
+            if (transientPollFailures < 5) {
+              transientPollFailures++;
+              const delayMs = Math.min(15000, 2000 * (2 ** (transientPollFailures - 1)));
+              recordApiLog({ type: 'retry', endpoint: pollUrl, reason: 'Сетевая ошибка при опросе результата', attempt: transientPollFailures, delayMs });
+              await new Promise((resolve) => setTimeout(resolve, delayMs));
+              attempt--;
+              continue;
+            }
+            const error = new Error(`Не удалось получить результат Scrape: ${cause?.message || String(cause)}`);
+            error.taskMeta = taskMeta;
+            throw error;
+          }
+
+          try {
+            result = await readApiResponse(pollResponse, taskMeta, pollUrl);
+          } catch (error) {
+            if ([429, 500, 502, 503, 504].includes(error.httpStatus) && transientPollFailures < 5) {
+              transientPollFailures++;
+              const delayMs = retryDelayMs(pollResponse, transientPollFailures - 1);
+              recordApiLog({
+                type: 'retry', endpoint: pollUrl,
+                reason: `HTTP ${error.httpStatus} при опросе результата`,
+                attempt: transientPollFailures,
+                delayMs,
+                retryAfter: pollResponse.headers?.get?.('Retry-After') || null
+              });
+              await new Promise((resolve) => setTimeout(resolve, delayMs));
+              attempt--;
+              continue;
+            }
+            throw error;
+          }
+          if (!result.pending) { completed = true; break; }
+          transientPollFailures = 0;
+        }
+        if (!completed) {
+          const error = new Error('Задание Scrape ещё выполняется или мониторинг остановлен; результат не получен.');
+          error.taskMeta = taskMeta;
+          throw error;
+        }
+      }
+      const payload = result.payload;
+      taskMeta.status = String(payload.status || '');
+      taskMeta.targetHttpCode = Number.isFinite(Number(payload.http_code)) ? Number(payload.http_code) : null;
+      const html = typeof payload.body === 'string' ? payload.body : '';
+      if (!html.trim()) {
+        const error = new Error(`Scrape страницы ${pageNumber} вернул пустое поле body.`);
+        error.taskMeta = taskMeta;
+        throw error;
+      }
+      taskMeta.htmlPagesReceived = 1;
+      return { payload, html };
+    }, () => typeof stopRequested !== 'undefined' && stopRequested);
   }
 
   function extractResultsFromHtml(html, pageUrl) {
@@ -2441,62 +2658,68 @@ async function searchGoogleVia2CaptchaScrape(url, apiKey, maxPages, apiLog = [])
     return { results, blockedReason: '' };
   }
 
-  for (let pageNumber = 1; pageNumber <= maxPages; pageNumber++) {
-    if (typeof stopRequested !== 'undefined' && stopRequested) break;
-    if (pageNumber > 1) {
-      await new Promise((resolve) => setTimeout(resolve, 750));
-      if (typeof stopRequested !== 'undefined' && stopRequested) break;
-    }
-    const pageUrl = new URL(baseSearchUrl.toString());
-    if (pageNumber > 1) pageUrl.searchParams.set('start', String((pageNumber - 1) * 10));
-    const taskMeta = createTaskMeta(pageNumber, pageUrl);
-    taskMetas.push(taskMeta);
-    try {
-      const { payload, html } = await performScrape(pageNumber, pageUrl, taskMeta);
-      if (taskMeta.targetHttpCode !== null && (taskMeta.targetHttpCode < 200 || taskMeta.targetHttpCode >= 400)) {
-        const message = `Google ответил HTTP ${taskMeta.targetHttpCode} на странице ${pageNumber}.`;
-        taskMeta.error = message;
-        errors.push({ pageStart: pageNumber, pageEnd: pageNumber, message });
-        if ([403, 429].includes(taskMeta.targetHttpCode)) googleBlocked = true;
-        if (googleBlocked) break;
-        continue;
+  const pageNumbers = Array.from({ length: maxPages }, (_, index) => index + 1);
+  const completedPages = await runWithConcurrency(
+    pageNumbers,
+    twoCaptchaMaxConcurrentTasks,
+    async (pageNumber) => {
+      if (typeof stopRequested !== 'undefined' && stopRequested) return null;
+      if (googleBlocked) return null;
+      const pageUrl = new URL(baseSearchUrl.toString());
+      if (pageNumber > 1) pageUrl.searchParams.set('start', String((pageNumber - 1) * 10));
+      const taskMeta = createTaskMeta(pageNumber, pageUrl);
+      taskMetas.push(taskMeta);
+      try {
+        const { payload, html } = await performScrape(pageNumber, pageUrl, taskMeta);
+        if (taskMeta.targetHttpCode !== null && (taskMeta.targetHttpCode < 200 || taskMeta.targetHttpCode >= 400)) {
+          const message = `Google ответил HTTP ${taskMeta.targetHttpCode} на странице ${pageNumber}.`;
+          taskMeta.error = message;
+          errors.push({ pageStart: pageNumber, pageEnd: pageNumber, message });
+          if ([403, 429].includes(taskMeta.targetHttpCode)) googleBlocked = true;
+          return null;
+        }
+        taskMeta.htmlPagesParsed = 1;
+        const parsed = extractResultsFromHtml(html, pageUrl);
+        if (parsed.blockedReason) {
+          taskMeta.error = parsed.blockedReason;
+          errors.push({ pageStart: pageNumber, pageEnd: pageNumber, message: parsed.blockedReason });
+          googleBlocked = true;
+          return null;
+        }
+        taskMeta.htmlPagesWithResults = parsed.results.length ? 1 : 0;
+        taskMeta.pagesAssembled = 1;
+        const resultItems = parsed.results.map(({ _position, ...item }) => item);
+        return {
+          pageNumber,
+          page: {
+            blocked: false,
+            title: `Google Scrape · страница ${pageNumber}`,
+            url: pageUrl.toString(),
+            pageLanguage: pageUrl.searchParams.get('hl') || '',
+            searchParams: {
+              hl: pageUrl.searchParams.get('hl') || '',
+              gl: pageUrl.searchParams.get('gl') || '',
+              lr: pageUrl.searchParams.get('lr') || '',
+              filter: pageUrl.searchParams.get('filter') || '',
+              tbs: pageUrl.searchParams.get('tbs') || ''
+            },
+            results: resultItems,
+            nextUrl: null,
+            totalText: `HTML получен через Scrape · HTTP ${taskMeta.targetHttpCode ?? '—'}${payload.status === 'warn' && payload.warning ? ` · ${payload.warning}` : ''}`,
+            realLocation: ''
+          }
+        };
+      } catch (error) {
+        taskMeta.error = error.message || String(error);
+        errors.push({ pageStart: pageNumber, pageEnd: pageNumber, message: taskMeta.error });
+        if (error.taskMeta && error.taskMeta !== taskMeta) Object.assign(taskMeta, error.taskMeta);
+        if (/CAPTCHA|unusual traffic|automated queries|HTTP (403|429)/i.test(taskMeta.error)) googleBlocked = true;
+        return null;
       }
-      taskMeta.htmlPagesParsed = 1;
-      const parsed = extractResultsFromHtml(html, pageUrl);
-      if (parsed.blockedReason) {
-        taskMeta.error = parsed.blockedReason;
-        errors.push({ pageStart: pageNumber, pageEnd: pageNumber, message: parsed.blockedReason });
-        googleBlocked = true;
-        break;
-      }
-      taskMeta.htmlPagesWithResults = parsed.results.length ? 1 : 0;
-      taskMeta.pagesAssembled = 1;
-      const resultItems = parsed.results.map(({ _position, ...item }) => item);
-      pages.push({
-        blocked: false,
-        title: `Google Scrape · страница ${pageNumber}`,
-        url: pageUrl.toString(),
-        pageLanguage: pageUrl.searchParams.get('hl') || '',
-        searchParams: {
-          hl: pageUrl.searchParams.get('hl') || '',
-          gl: pageUrl.searchParams.get('gl') || '',
-          lr: pageUrl.searchParams.get('lr') || '',
-          filter: pageUrl.searchParams.get('filter') || '',
-          tbs: pageUrl.searchParams.get('tbs') || ''
-        },
-        results: resultItems,
-        nextUrl: null,
-        totalText: `HTML получен через Scrape · HTTP ${taskMeta.targetHttpCode ?? '—'}${payload.status === 'warn' && payload.warning ? ` · ${payload.warning}` : ''}`,
-        realLocation: ''
-      });
-    } catch (error) {
-      taskMeta.error = error.message || String(error);
-      errors.push({ pageStart: pageNumber, pageEnd: pageNumber, message: taskMeta.error });
-      if (error.taskMeta && error.taskMeta !== taskMeta) Object.assign(taskMeta, error.taskMeta);
-      if (/CAPTCHA|unusual traffic|automated queries|HTTP (403|429)/i.test(taskMeta.error)) googleBlocked = true;
-      if (googleBlocked) break;
-    }
-  }
+    },
+    () => (typeof stopRequested !== 'undefined' && stopRequested) || googleBlocked
+  );
+  pages.push(...completedPages.filter(Boolean).sort((a, b) => a.pageNumber - b.pageNumber).map((item) => item.page));
 
   const receivedPageNumbers = new Set(pages.map((page) => Math.floor(Number(new URL(page.url).searchParams.get('start') || 0) / 10) + 1));
   const missingPages = [];
@@ -2582,7 +2805,12 @@ $('run-report').addEventListener('click', async () => {
   const searchBackend = ['2captcha', '2captcha-scrape'].includes(selectedBackend) ? selectedBackend : 'browser';
   const isTwoCaptchaBackend = searchBackend.startsWith('2captcha');
   const isTwoCaptchaScrape = searchBackend === '2captcha-scrape';
-  const apiSettings = await chrome.storage.local.get({ [TWO_CAPTCHA_KEY_SETTING]: '' });
+  const apiSettings = await chrome.storage.local.get({
+    [TWO_CAPTCHA_KEY_SETTING]: '',
+    [TWO_CAPTCHA_CONCURRENCY_SETTING]: twoCaptchaMaxConcurrentTasks
+  });
+  twoCaptchaMaxConcurrentTasks = normalizeTwoCaptchaConcurrency(apiSettings[TWO_CAPTCHA_CONCURRENCY_SETTING]);
+  $('two-captcha-max-concurrent-tasks').value = String(twoCaptchaMaxConcurrentTasks);
   const twoCaptchaApiKey = String(apiSettings[TWO_CAPTCHA_KEY_SETTING] || $('two-captcha-api-key').value || '').trim();
   if (isTwoCaptchaBackend && !twoCaptchaApiKey) {
     setStatus($('run-status'), 'Для режима 2Captcha сначала введите и сохраните API-ключ.', 'error');
@@ -2602,6 +2830,7 @@ $('run-report').addEventListener('click', async () => {
     profile: profile.name,
     searchBackend,
     taskType: isTwoCaptchaScrape ? 'scrape' : 'google_search',
+    maxConcurrentTasks: twoCaptchaMaxConcurrentTasks,
     selectedQueryCount: queryList.length,
     requestedPagesPerQuery: maxPages,
     startedAt: new Date().toISOString()
@@ -2615,6 +2844,7 @@ $('run-report').addEventListener('click', async () => {
   $('period-end-date').disabled = true;
   $('search-backend').disabled = true;
   $('two-captcha-api-key').disabled = true;
+  $('two-captcha-max-concurrent-tasks').disabled = true;
   $('save-two-captcha-key').disabled = true;
   $('refresh-two-captcha-stats').disabled = true;
   $('chatgpt-region-reasoning-enabled').disabled = true;
@@ -2639,6 +2869,7 @@ $('run-report').addEventListener('click', async () => {
     periodSelection: { type: period === 'custom' ? 'custom_date_range' : 'relative', value: period, startDate: dateRange?.start || null, endDate: dateRange?.end || null },
     googleSearchMinIntervalSeconds,
     searchBackend,
+    twoCaptchaMaxConcurrentTasks: isTwoCaptchaBackend ? twoCaptchaMaxConcurrentTasks : null,
     createdAt: new Date().toLocaleString('ru-RU'),
     queries: [],
     selectedQueryCount: queryList.length,
@@ -2655,9 +2886,10 @@ $('run-report').addEventListener('click', async () => {
     $('stop-monitor').disabled = false;
     setStatus($('run-status'), `Запуск: ${queryList.length} запрос(ов), до ${maxPages} страниц на запрос…`);
     if (isTwoCaptchaBackend) {
+      addLog(`Общий лимит параллельности: ${twoCaptchaMaxConcurrentTasks} одновременных заданий 2Captcha.`);
       if (isTwoCaptchaScrape) {
         addLog('Источник выдачи: 2Captcha Scrape. Каждая страница Google загружается отдельным заданием с task_type=scrape; HTML разбирается внутри расширения.');
-        addLog(`Пагинация Scrape: ${maxPages} последовательных задания(й), start=${Array.from({ length: maxPages }, (_, index) => index * 10).join(', ')}. Параметры hl, gl, lr, tbs и filter=0 передаются в URL Google.`);
+        addLog(`Пагинация Scrape: ${maxPages} отдельных заданий; страницы отправляются параллельно с общим лимитом ${twoCaptchaMaxConcurrentTasks}. Параметры hl, gl, lr, tbs и filter=0 передаются в URL Google.`);
       } else {
         addLog('Источник выдачи: 2Captcha Google Search API. Поиск выполняется без открытия Google в вашем браузере.');
         addLog(`Пагинация 2Captcha: одно задание на запрос, page_num=${maxPages}; URL без start. Регион и языковые фильтры берутся из профиля.`);
@@ -2668,11 +2900,15 @@ $('run-report').addEventListener('click', async () => {
     }
 
     let googleBlocked = false;
-    for (let queryIndex = 0; queryIndex < queryList.length; queryIndex++) {
-      if (stopRequested || googleBlocked) { stoppedByUser = stopRequested; break; }
+    let startedQueryCount = 0;
+    const queryReports = queryList.map((query) => ({ query, pages: [], error: '' }));
+    report.queries.push(...queryReports);
+
+    async function processQuery(queryIndex) {
+      if (stopRequested || googleBlocked) { stoppedByUser = stopRequested; return; }
+      startedQueryCount++;
       const query = queryList[queryIndex];
-      const queryReport = { query, pages: [], error: '' };
-      report.queries.push(queryReport);
+      const queryReport = queryReports[queryIndex];
       addLog(`Запрос ${queryIndex + 1}/${queryList.length}: ${query}`);
       let nextUrl = createSearchUrl(query, profile, period, 0, dateRange);
       if (isTwoCaptchaBackend) {
@@ -2747,8 +2983,8 @@ $('run-report').addEventListener('click', async () => {
           addLog(`Ошибка: ${queryReport.error}`);
           if (/CAPTCHA|automated|blocked|unusual traffic/i.test(queryReport.error)) googleBlocked = true;
         }
-        if (googleBlocked) break;
-        continue;
+        if (googleBlocked) return;
+        return;
       }
 
       const visited = new Set();
@@ -2792,8 +3028,24 @@ $('run-report').addEventListener('click', async () => {
           break;
         }
       }
-      if (googleBlocked) break;
+      if (googleBlocked) return;
     }
+
+    if (isTwoCaptchaBackend) {
+      await runWithConcurrency(
+        queryList.map((_, index) => index),
+        twoCaptchaMaxConcurrentTasks,
+        (queryIndex) => processQuery(queryIndex),
+        () => stopRequested || googleBlocked
+      );
+    } else {
+      for (let queryIndex = 0; queryIndex < queryList.length; queryIndex++) {
+        await processQuery(queryIndex);
+        if (stopRequested || googleBlocked) { stoppedByUser = stopRequested; break; }
+      }
+    }
+
+    report.startedQueryCount = startedQueryCount;
     stoppedByUser = stoppedByUser || stopRequested;
     report.stoppedByUser = stoppedByUser;
     report.googleBlocked = googleBlocked;
@@ -2901,6 +3153,7 @@ $('run-report').addEventListener('click', async () => {
     $('period-end-date').disabled = false;
     $('search-backend').disabled = false;
     $('two-captcha-api-key').disabled = false;
+    $('two-captcha-max-concurrent-tasks').disabled = false;
     $('save-two-captcha-key').disabled = false;
     $('refresh-two-captcha-stats').disabled = false;
     $('chatgpt-region-reasoning-enabled').disabled = false;

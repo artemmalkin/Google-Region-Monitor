@@ -17,8 +17,8 @@ function extractFunction(startMarker, endMarker, returnName) {
   return new Function(`${source.slice(start, end)}\nreturn ${returnName};`)();
 }
 
-test('release version and manifest are prepared for v1.9.5', () => {
-  assert.equal(manifest.version, '1.9.5');
+test('release version and manifest are prepared for v1.9.6', () => {
+  assert.equal(manifest.version, '1.9.6');
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.permissions.includes('clipboardWrite'), false);
   assert.equal(manifest.permissions.includes('webRequest'), true);
@@ -81,4 +81,24 @@ test('refresh includes Bearer auth and requests history for both Scraper API tas
   assert.match(source, /task_type: taskType/);
   assert.match(source, /status === 'done'/);
   assert.doesNotMatch(source, /x-debug\.price/);
+});
+
+
+test('user can configure and persist a global 2Captcha concurrency limit from 1 to 10', () => {
+  assert.match(html, /id="two-captcha-max-concurrent-tasks"\s+type="number"\s+min="1"\s+max="10"\s+step="1"\s+value="3"/);
+  assert.match(html, /общий лимит для всех поисковых запросов и страниц отчёта/i);
+  assert.match(source, /const TWO_CAPTCHA_CONCURRENCY_SETTING = 'twoCaptchaMaxConcurrentTasks'/);
+  assert.match(source, /chrome\.storage\.local\.set\(\{ \[TWO_CAPTCHA_CONCURRENCY_SETTING\]: limit \}\)/);
+  assert.match(source, /TWO_CAPTCHA_CONCURRENCY_SETTING\]: TWO_CAPTCHA_DEFAULT_CONCURRENCY/);
+
+  const start = source.indexOf('function normalizeTwoCaptchaConcurrency(value) {');
+  const end = source.indexOf('\nasync function loadSearchBackendSettings()', start);
+  const normalize = new Function('TWO_CAPTCHA_DEFAULT_CONCURRENCY', 'TWO_CAPTCHA_MAX_CONCURRENCY',
+    `${source.slice(start, end)}\nreturn normalizeTwoCaptchaConcurrency;`)(3, 10);
+  assert.equal(normalize(1), 1);
+  assert.equal(normalize(2.6), 3);
+  assert.equal(normalize(10), 10);
+  assert.equal(normalize(0), 1);
+  assert.equal(normalize(99), 10);
+  assert.equal(normalize('invalid'), 3);
 });
