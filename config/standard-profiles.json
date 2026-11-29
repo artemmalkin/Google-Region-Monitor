@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-29T17:39:52.800Z",
+  "updatedAt": "2026-11-29T18:57:57.627Z",
   "profiles": [
     {
       "id": "argentina",
@@ -296,6 +296,15 @@
       "interfaceLang": "id",
       "resultLangs": "id",
       "region": "ID",
+      "excludedDomains": [
+        "facebook.com",
+        "instagram.com",
+        "youtube.com",
+        "tiktok.com",
+        "threads.com",
+        "x.com",
+        ".vn"
+      ],
       "profileGroup": "Восточная и Юго-Восточная Азия",
       "queryGroupsRevision": 2,
       "queryGroups": [
