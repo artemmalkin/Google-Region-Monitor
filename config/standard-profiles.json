@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-29T17:31:42.892Z",
+  "updatedAt": "2026-11-29T17:37:42.215Z",
   "profiles": [
     {
       "id": "argentina",
@@ -201,7 +201,10 @@
       "excludedDomains": [
         "facebook.com",
         "instagram.com",
-        "youtube.com"
+        "youtube.com",
+        "tiktok.com",
+        "threads.com",
+        "x.com"
       ],
       "profileGroup": "Восточная и Юго-Восточная Азия",
       "queryGroupsRevision": 2,
@@ -210,7 +213,8 @@
           "id": "rosatom-projects",
           "name": "Росатом и его проекты",
           "queries": [
-            "rosatom"
+            "rosatom",
+            "Việt Nam site:kevesko.vn"
           ]
         },
         {
@@ -237,6 +241,7 @@
       ],
       "queries": [
         "rosatom",
+        "Việt Nam site:kevesko.vn",
         "Westinghouse OR EDF OR Framatome OR KHNP OR CNNC điện hạt nhân Việt Nam",
         "điện hạt nhân lò phản ứng mô-đun nhỏ",
         "ý kiến công chúng về điện hạt nhân"
