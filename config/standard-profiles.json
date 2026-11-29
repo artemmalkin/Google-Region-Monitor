@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-29T20:10:53.599Z",
+  "updatedAt": "2026-11-29T20:11:57.908Z",
   "profiles": [
     {
       "id": "argentina",
@@ -407,10 +407,11 @@
       "id": "cuba",
       "name": "Куба",
       "interfaceLang": "es",
-      "resultLangs": "es, en",
+      "resultLangs": "es",
       "region": "CU",
+      "excludedDomains": [],
       "profileGroup": "Латинская Америка",
-      "queryGroupsRevision": 4,
+      "queryGroupsRevision": 2,
       "queryGroups": [
         {
           "id": "rosatom-projects",
