@@ -8,6 +8,14 @@ let googleSearchLastRequestAtInMemory = 0;
 const googleSearchSlotStates = new Map();
 const pendingGoogleGotoResolutions = new Map();
 
+function isLocalReportFileSender(sender) {
+  try {
+    return new URL(String(sender?.url || '')).protocol === 'file:';
+  } catch (_) {
+    return false;
+  }
+}
+
 function getGoogleGotoLocationHeader(responseHeaders) {
   for (const header of responseHeaders || []) {
     if (String(header?.name || '').toLowerCase() === 'location' && header.value) {
@@ -95,6 +103,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   return false;
+});
+
+// A downloaded HTML report is a file:// page, not an extension page. Expose
+// only the narrowly scoped Google /goto resolver to such reports.
+chrome.runtime.onMessageExternal?.addListener((message, sender, sendResponse) => {
+  if (!isLocalReportFileSender(sender) || message?.type !== 'RESOLVE_GOOGLE_GOTO_URL') {
+    sendResponse({ ok: false, error: 'Разрешены только запросы преобразования из локального HTML-отчёта.' });
+    return false;
+  }
+  resolveGoogleGotoUrl(message.url)
+    .then((url) => sendResponse({ ok: Boolean(url), url }))
+    .catch((error) => sendResponse({ ok: false, error: error?.message || String(error) }));
+  return true;
 });
 
 function normalizeGoogleGotoDestination(destination, sourceUrl) {

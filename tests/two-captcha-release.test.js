@@ -8,6 +8,9 @@ const source = fs.readFileSync(path.join(root, 'sidepanel.js'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'sidepanel.html'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'sidepanel.css'), 'utf8');
 const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'utf8'));
+const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+const githubUpdates = fs.readFileSync(path.join(root, 'GITHUB_UPDATES.md'), 'utf8');
+const bundledUpdates = fs.readFileSync(path.join(root, 'updates.md'), 'utf8');
 
 function extractFunction(startMarker, endMarker, returnName) {
   const start = source.indexOf(startMarker);
@@ -17,8 +20,12 @@ function extractFunction(startMarker, endMarker, returnName) {
   return new Function(`${source.slice(start, end)}\nreturn ${returnName};`)();
 }
 
-test('release version and manifest are prepared for v1.9.7', () => {
-  assert.equal(manifest.version, '1.9.7');
+test('release version and manifest are prepared for v1.9.9', () => {
+  assert.equal(manifest.version, '1.9.9');
+  assert.match(readme, /Chrome extension v1\.9\.9/);
+  assert.match(githubUpdates, /GitHub update instructions — v1\.9\.9/);
+  assert.match(githubUpdates, /## 1\.9\.9 — enforce profile domain exclusions/);
+  assert.match(bundledUpdates, /## 1\.9\.9 — исключение доменов/);
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.permissions.includes('clipboardWrite'), false);
   assert.equal(manifest.permissions.includes('webRequest'), true);

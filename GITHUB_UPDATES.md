@@ -1,4 +1,13 @@
-# GitHub update instructions — v1.9.8
+# GitHub update instructions — v1.9.9
+
+## 1.9.9 — enforce profile domain exclusions after background URL resolution
+
+- Embed the normalized excluded-domain list in every generated HTML report so background Google `/goto` resolution applies the same profile rules after opening.
+- Remove a resolved result card when the final hostname matches an excluded domain or any of its subdomains. This also applies to the ChatGPT hidden-results section.
+- Support leading-dot public suffix rules (for example, `.ru` and `.vn`) in the same profile field; ordinary domain rules continue to match the domain and its subdomains.
+- Recalculate report totals, visible/hidden result counts, unique-link totals, and profile-domain exclusion counters immediately after removal.
+- Save the updated HTML and its revised statistics through the report's existing explicit autosave permission.
+- Keep unresolved `/goto` destinations in a persistent retry queue for as long as the report tab remains open. Run only one resolver request at a time, wait at least 2.5 seconds between requests, and apply per-link exponential backoff from 15 seconds up to 60 seconds with no retry-count limit. Save each successfully resolved URL through the existing report autosave permission.
 
 ## 1.9.8 — refreshed bundled standard profiles
 

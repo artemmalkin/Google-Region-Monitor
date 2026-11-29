@@ -181,16 +181,22 @@ function normalizeExcludedDomains(value) {
   for (const rawValue of values) {
     let candidate = String(rawValue || '').trim().toLowerCase();
     if (!candidate) continue;
-    candidate = candidate.replace(/^\*\./, '').replace(/^\.*/, '');
+    // A leading dot denotes a domain-zone suffix (for example .ru or .vn),
+    // while ordinary entries continue to match a domain and its subdomains.
+    const isDomainSuffix = /^\.[a-z0-9-]+$/.test(candidate);
+    if (isDomainSuffix) {
+      const suffixLabel = candidate.slice(1);
+      if (suffixLabel.length > 63 || !/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(suffixLabel)) continue;
+      if (!seen.has(candidate)) { seen.add(candidate); domains.push(candidate); }
+      continue;
+    }
+    candidate = candidate.replace(/^\*\./, '').replace(/^\.+/, '');
     try {
       const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(candidate) ? candidate : `https://${candidate}`);
       if (!['http:', 'https:'].includes(url.protocol)) continue;
       const hostname = url.hostname.toLowerCase().replace(/^www\./, '').replace(/\.$/, '');
       if (!hostname || hostname.length > 253 || !/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*$/i.test(hostname)) continue;
-      if (!seen.has(hostname)) {
-        seen.add(hostname);
-        domains.push(hostname);
-      }
+      if (!seen.has(hostname)) { seen.add(hostname); domains.push(hostname); }
     } catch (_) {
       // Ignore malformed entries; they must never affect a search URL.
     }
@@ -1165,6 +1171,456 @@ async function resolveGoogleGotoLinksInReport(report) {
   };
 }
 
+function createReportGoogleGotoResolverScript(initialResolved = 0, totalTokens = 0, excludedDomains = []) {
+  const extensionId = JSON.stringify(chrome.runtime.id || '');
+  const excludedDomainsJson = JSON.stringify(Array.isArray(excludedDomains) ? excludedDomains : []);
+  return `<script>
+(() => {
+  const summary = document.getElementById('google-goto-summary');
+  const domainSummary = document.getElementById('domain-filter-stats');
+  const resultsSummary = document.getElementById('report-results-summary');
+  const hiddenResultsSummary = document.getElementById('hidden-results-summary');
+  const hiddenResultsSection = document.getElementById('hidden-results-section');
+  const saveButton = document.getElementById('report-autosave-button');
+  const saveStatus = document.getElementById('report-autosave-status');
+  const links = Array.from(document.querySelectorAll('[data-google-goto-source]'));
+  const excludedDomains = EXCLUDED_DOMAINS_PLACEHOLDER;
+  const readAttribute = (element, name) => element?.getAttribute ? element.getAttribute(name) : null;
+  if (!links.length) {
+    if (saveButton) saveButton.hidden = true;
+    if (saveStatus) saveStatus.textContent = 'В этом файле уже нет неразрешённых ссылок Google /goto.';
+    return;
+  }
+  if (saveButton) saveButton.hidden = false;
+
+  const linksBySource = new Map();
+  for (const link of links) {
+    const source = link.getAttribute('data-google-goto-source') || '';
+    if (!source) continue;
+    if (!linksBySource.has(source)) linksBySource.set(source, []);
+    linksBySource.get(source).push(link);
+  }
+  const sources = Array.from(linksBySource.keys());
+  if (!sources.length) return;
+  const resultCardsBySource = new Map();
+  for (const [source, sourceLinks] of linksBySource) {
+    const cards = new Set();
+    for (const link of sourceLinks) {
+      const card = typeof link.closest === 'function' ? link.closest('article.result[data-report-result-card="true"]') : null;
+      if (card && readAttribute(card, 'data-report-result-card') === 'true') cards.add(card);
+    }
+    resultCardsBySource.set(source, cards);
+  }
+
+  const extensionId = EXTENSION_ID_PLACEHOLDER;
+  const initialResolved = INITIAL_RESOLVED_PLACEHOLDER;
+  const total = Math.max(initialResolved + sources.length, TOTAL_TOKENS_PLACEHOLDER);
+  const reportId = document.querySelector('meta[name="google-region-monitor:report-id"]')?.getAttribute('content') || '';
+  const reportKey = String(window.location.href || '').split(/[?#]/, 1)[0];
+  const expectedFileName = (() => {
+    try { return decodeURIComponent(String(window.location.pathname || '').split('/').pop() || ''); }
+    catch (_) { return String(window.location.pathname || '').split('/').pop() || ''; }
+  })();
+  let resolved = 0;
+  let failedAttempts = 0;
+  let retryTimer = null;
+  let requestInProgress = false;
+  let nextRequestAllowedAt = 0;
+  const MIN_REQUEST_INTERVAL_MS = 2500;
+  const INITIAL_RETRY_DELAY_MS = 15000;
+  const MAX_RETRY_DELAY_MS = 60 * 1000;
+  const retryStates = new Map(sources.map((source) => [source, {
+    attempts: 0,
+    nextAttemptAt: Date.now()
+  }]));
+  let fileHandle = null;
+  let rememberedHandle = null;
+  let saveTimer = null;
+  let saveChain = Promise.resolve();
+  let dynamicallyExcludedUniqueLinks = 0;
+  let dynamicallyExcludedResultEntries = 0;
+  const dynamicallyExcludedKeys = new Set();
+
+  const queryAll = (selector) => Array.from(document.querySelectorAll(selector) || []);
+  const normalizeUniqueUrl = (value) => {
+    try {
+      const url = new URL(String(value || ''));
+      url.hash = '';
+      url.hostname = url.hostname.toLowerCase().replace(/^www\\./, '');
+      for (const key of [...url.searchParams.keys()]) {
+        if (/^(utm_.+|gclid|fbclid|dclid|ved|usg|ocid|ref_src|mc_cid|mc_eid)$/i.test(key)) url.searchParams.delete(key);
+      }
+      url.searchParams.sort();
+      if (url.pathname.length > 1) url.pathname = url.pathname.replace(/\\/+$/, '');
+      return url.toString();
+    } catch (_) { return String(value || '').trim(); }
+  };
+  const getDestinationHostname = (value) => {
+    try { return new URL(String(value || '')).hostname.toLowerCase().replace(/^www\\./, '').replace(/\\.$/, ''); }
+    catch (_) { return ''; }
+  };
+  const isExcludedDestination = (value) => {
+    const hostname = getDestinationHostname(value);
+    return Boolean(hostname) && excludedDomains.some((domain) => domain.startsWith('.') ? hostname.endsWith(domain) : (hostname === domain || hostname.endsWith('.' + domain)));
+  };
+  const updateReportStatistics = () => {
+    const cards = queryAll('article.result[data-report-result-card="true"]')
+      .filter((card) => readAttribute(card, 'data-report-result-card') === 'true');
+    const visibleCards = cards.filter((card) => readAttribute(card, 'data-report-hidden-result') !== 'true');
+    const hiddenCards = cards.filter((card) => readAttribute(card, 'data-report-hidden-result') === 'true');
+    const uniqueLinks = new Set(queryAll('a[data-report-result-link="true"]')
+      .filter((link) => readAttribute(link, 'data-report-result-link') === 'true')
+      .map((link) => normalizeUniqueUrl(link.href || readAttribute(link, 'href')))
+      .filter(Boolean));
+    if (resultsSummary) {
+      resultsSummary.textContent = 'Результатов в отчёте: ' + cards.length
+        + '; в основном списке: ' + visibleCards.length
+        + '; скрыто ChatGPT: ' + hiddenCards.length
+        + '; уникальных ссылок: ' + uniqueLinks.size + '.';
+    }
+    if (hiddenResultsSummary) {
+      hiddenResultsSummary.textContent = 'Показать скрытые результаты ChatGPT (' + hiddenCards.length + ')';
+    }
+    if (!hiddenCards.length && hiddenResultsSection && hiddenResultsSection.remove) hiddenResultsSection.remove();
+  };
+  const updateDomainFilterStatistics = () => {
+    if (!domainSummary) return;
+    const domainsCount = Number(readAttribute(domainSummary, 'data-excluded-domains') || 0);
+    const uniqueCount = Number(readAttribute(domainSummary, 'data-excluded-unique-links') || 0) + dynamicallyExcludedUniqueLinks;
+    const entryCount = Number(readAttribute(domainSummary, 'data-excluded-result-entries') || 0) + dynamicallyExcludedResultEntries;
+    domainSummary.textContent = 'применено доменов: ' + domainsCount
+      + '; исключено уникальных ссылок: ' + uniqueCount
+      + ' (удалено вхождений: ' + entryCount + '). Адреса исключённых ссылок не сохраняются в отчёте.';
+  };
+  const updateSummary = () => {
+    if (!summary) return;
+    const pendingCount = retryStates.size;
+    const parts = ['Ссылки Google /goto: разрешено ' + (initialResolved + resolved) + ' из ' + total];
+    if (pendingCount) parts.push('в очереди фоновой проверки осталось ' + pendingCount);
+    if (failedAttempts) parts.push('неудачных попыток ' + failedAttempts + '; повторные проверки продолжаются с паузой до 60 секунд на ссылку');
+    if (dynamicallyExcludedResultEntries) parts.push('удалено по фильтру доменов ' + dynamicallyExcludedResultEntries);
+    summary.textContent = parts.join('; ') + '.';
+  };
+  const setSaveStatus = (message) => {
+    if (saveStatus) saveStatus.textContent = message;
+  };
+  updateSummary();
+  updateReportStatistics();
+  updateDomainFilterStatistics();
+
+  const isSafeDestination = (value) => {
+    try {
+      const parsed = new URL(String(value || ''));
+      return (parsed.protocol === 'http:' || parsed.protocol === 'https:')
+        && !(/(^|\\.)google\\.[a-z.]+$/i.test(parsed.hostname) && /^\\/(goto|url|aclk)(\\/|\\?|$)/i.test(parsed.pathname));
+    } catch (_) {
+      return false;
+    }
+  };
+
+  const requestDestination = (source) => new Promise((resolve) => {
+    try {
+      chrome.runtime.sendMessage(extensionId, {
+        type: 'RESOLVE_GOOGLE_GOTO_URL',
+        url: source
+      }, (response) => {
+        const lastError = chrome.runtime.lastError;
+        if (lastError || !response || !response.ok || !isSafeDestination(response.url)) {
+          resolve('');
+          return;
+        }
+        try { resolve(new URL(response.url).href); }
+        catch (_) { resolve(''); }
+      });
+    } catch (_) {
+      resolve('');
+    }
+  });
+
+  const openHandleDatabase = () => new Promise((resolve, reject) => {
+    if (!window.indexedDB) return reject(new Error('Хранилище разрешений недоступно.'));
+    let request;
+    try { request = window.indexedDB.open('google-region-monitor-report-autosave', 1); }
+    catch (error) { reject(error); return; }
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains('file-handles')) db.createObjectStore('file-handles');
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error('Не удалось открыть хранилище разрешений.'));
+  });
+
+  const storeFileHandle = async (handle) => {
+    const db = await openHandleDatabase();
+    try {
+      await new Promise((resolve, reject) => {
+        const transaction = db.transaction('file-handles', 'readwrite');
+        transaction.objectStore('file-handles').put(handle, reportKey);
+        transaction.oncomplete = resolve;
+        transaction.onerror = () => reject(transaction.error || new Error('Не удалось сохранить разрешение для файла.'));
+        transaction.onabort = () => reject(transaction.error || new Error('Сохранение разрешения для файла отменено.'));
+      });
+    } finally {
+      db.close();
+    }
+  };
+
+  const readStoredFileHandle = async () => {
+    const db = await openHandleDatabase();
+    try {
+      return await new Promise((resolve, reject) => {
+        const transaction = db.transaction('file-handles', 'readonly');
+        const request = transaction.objectStore('file-handles').get(reportKey);
+        request.onsuccess = () => resolve(request.result || null);
+        request.onerror = () => reject(request.error || new Error('Не удалось прочитать разрешение для файла.'));
+      });
+    } finally {
+      db.close();
+    }
+  };
+
+  const serializeCurrentReport = () => '<!doctype html>\\n' + document.documentElement.outerHTML;
+  const writeReportFile = async () => {
+    if (!fileHandle) return false;
+    const permission = fileHandle.queryPermission
+      ? await fileHandle.queryPermission({ mode: 'readwrite' })
+      : 'granted';
+    if (permission !== 'granted') {
+      fileHandle = null;
+      setSaveStatus('Браузер снова требует разрешение на запись. Нажмите кнопку, чтобы разрешить сохранение.');
+      if (saveButton) saveButton.hidden = false;
+      return false;
+    }
+
+    const writable = await fileHandle.createWritable();
+    try {
+      await writable.write(serializeCurrentReport());
+      await writable.close();
+      setSaveStatus('Автосохранение включено: изменения записаны в этот HTML-файл.');
+      return true;
+    } catch (error) {
+      try { await writable.abort(); } catch (_) { /* Keep the original write error. */ }
+      throw error;
+    }
+  };
+
+  const flushPendingSave = () => {
+    if (saveTimer !== null) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+      saveChain = saveChain.catch(() => {}).then(writeReportFile);
+    }
+    return saveChain;
+  };
+  const scheduleReportSave = () => {
+    if (!fileHandle) return;
+    if (saveTimer !== null) clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      saveTimer = null;
+      saveChain = saveChain.catch(() => {}).then(writeReportFile).catch((error) => {
+        setSaveStatus('Не удалось сохранить отчёт: ' + (error?.message || String(error)));
+        if (saveButton) saveButton.hidden = false;
+      });
+    }, 250);
+  };
+
+  const chooseAndEnableAutosave = async () => {
+    if (saveButton) saveButton.disabled = true;
+    try {
+      if (fileHandle) {
+        await flushPendingSave();
+        return;
+      }
+
+      let selectedHandle = rememberedHandle;
+      let handleStored = Boolean(selectedHandle);
+      if (!selectedHandle) {
+        if (typeof window.showOpenFilePicker !== 'function') {
+          throw new Error('Этот браузер не поддерживает безопасное автосохранение локальных файлов.');
+        }
+        const selected = await window.showOpenFilePicker({
+          multiple: false,
+          excludeAcceptAllOption: true,
+          types: [{ description: 'HTML-отчёт Google Region Monitor', accept: { 'text/html': ['.html', '.htm'] } }]
+        });
+        selectedHandle = selected?.[0];
+        if (!selectedHandle) throw new Error('Файл не выбран.');
+        if (String(selectedHandle.name || '').toLowerCase() !== expectedFileName.toLowerCase()) {
+          throw new Error('Выберите именно открытый файл отчёта: ' + expectedFileName);
+        }
+        const selectedFile = await selectedHandle.getFile();
+        const existingText = await selectedFile.text();
+        const marker = 'name="google-region-monitor:report-id" content="' + reportId + '"';
+        if (!reportId || !existingText.includes(marker)) {
+          throw new Error('Выбранный файл не совпадает с открытым отчётом. Ничего не перезаписано.');
+        }
+        rememberedHandle = selectedHandle;
+        try {
+          await storeFileHandle(selectedHandle);
+          handleStored = true;
+        } catch (_) {
+          handleStored = false;
+        }
+      }
+
+      let permission;
+      try {
+        permission = selectedHandle.requestPermission
+          ? await selectedHandle.requestPermission({ mode: 'readwrite' })
+          : 'granted';
+      } catch (error) {
+        if (error?.name === 'SecurityError') {
+          throw new Error('Файл выбран. Нажмите кнопку ещё раз, чтобы подтвердить право записи.');
+        }
+        throw error;
+      }
+      if (permission !== 'granted') {
+        if (permission === 'denied') rememberedHandle = null;
+        throw new Error('Файл выбран. Разрешите браузеру запись, нажав кнопку ещё раз.');
+      }
+      fileHandle = selectedHandle;
+      rememberedHandle = selectedHandle;
+      setSaveStatus(handleStored
+        ? 'Разрешение сохранено. Отчёт будет обновляться автоматически после разрешения ссылок.'
+        : 'Автосохранение включено в этой вкладке. Для повторного открытия может потребоваться снова выбрать этот файл.');
+      await writeReportFile();
+      if (saveButton) saveButton.hidden = true;
+    } catch (error) {
+      setSaveStatus(error?.name === 'AbortError'
+        ? 'Выбор файла отменён. Отчёт не изменён.'
+        : (error?.message || String(error)));
+      if (saveButton) saveButton.hidden = false;
+    } finally {
+      if (saveButton) saveButton.disabled = false;
+    }
+  };
+
+  if (saveButton) saveButton.addEventListener('click', chooseAndEnableAutosave);
+  if (window.location?.protocol === 'file:' && saveButton) {
+    readStoredFileHandle().then(async (handle) => {
+      if (!handle) return;
+      const savedFile = await handle.getFile();
+      const savedText = await savedFile.text();
+      const marker = 'name=\"google-region-monitor:report-id\" content=\"' + reportId + '\"';
+      if (!reportId || !savedText.includes(marker)) {
+        setSaveStatus('Сохранённое разрешение относится к другому содержимому. Выберите этот HTML-файл заново.');
+        return;
+      }
+      rememberedHandle = handle;
+      const permission = handle.queryPermission ? await handle.queryPermission({ mode: 'readwrite' }) : 'prompt';
+      if (permission === 'granted') {
+        fileHandle = handle;
+        saveButton.hidden = true;
+        setSaveStatus('Автосохранение подключено для этого файла.');
+      } else {
+        saveButton.hidden = false;
+        saveButton.textContent = 'Возобновить автосохранение';
+        setSaveStatus('Для продолжения автосохранения нажмите кнопку и подтвердите доступ к файлу.');
+      }
+    }).catch(() => {
+      saveButton.hidden = false;
+      setSaveStatus('Для сохранения изменений выберите этот HTML-файл через кнопку ниже.');
+    });
+  }
+
+  if (!extensionId || typeof chrome === 'undefined' || !chrome.runtime || typeof chrome.runtime.sendMessage !== 'function') {
+    if (summary) summary.textContent = 'Ссылки Google /goto не обновлены: откройте файл в Chrome с включённым для расширения доступом к URL файлов.';
+    return;
+  }
+
+  // Keep retrying unresolved links for as long as this report tab stays open.
+  // One request at a time plus per-link exponential backoff prevents hammering Google.
+  const scheduleNextAttempt = () => {
+    if (requestInProgress || !retryStates.size) return;
+    let nextAt = Infinity;
+    for (const state of retryStates.values()) {
+      nextAt = Math.min(nextAt, Math.max(state.nextAttemptAt, nextRequestAllowedAt));
+    }
+    const delay = Math.max(0, nextAt - Date.now());
+    if (retryTimer !== null) clearTimeout(retryTimer);
+    retryTimer = setTimeout(() => {
+      retryTimer = null;
+      void attemptNextSource();
+    }, delay);
+  };
+
+  const attemptNextSource = async () => {
+    if (requestInProgress || !retryStates.size) return;
+    const now = Date.now();
+    let selectedSource = '';
+    let selectedState = null;
+    let selectedAt = Infinity;
+    for (const [source, state] of retryStates) {
+      const availableAt = Math.max(state.nextAttemptAt, nextRequestAllowedAt);
+      if (availableAt < selectedAt) {
+        selectedAt = availableAt;
+        selectedSource = source;
+        selectedState = state;
+      }
+    }
+    if (!selectedState || selectedAt > now) {
+      scheduleNextAttempt();
+      return;
+    }
+
+    requestInProgress = true;
+    selectedState.attempts++;
+    try {
+      const destination = await requestDestination(selectedSource);
+      if (destination) {
+        retryStates.delete(selectedSource);
+        const matchingCards = resultCardsBySource.get(selectedSource) || new Set();
+        if (isExcludedDestination(destination) && matchingCards.size) {
+          for (const card of matchingCards) {
+            if (card.remove) card.remove();
+            dynamicallyExcludedResultEntries++;
+          }
+          const excludedKey = normalizeUniqueUrl(destination);
+          if (excludedKey && !dynamicallyExcludedKeys.has(excludedKey)) {
+            dynamicallyExcludedKeys.add(excludedKey);
+            dynamicallyExcludedUniqueLinks++;
+          }
+          updateReportStatistics();
+          updateDomainFilterStatistics();
+        } else {
+          for (const link of linksBySource.get(selectedSource) || []) {
+            link.href = destination;
+            if (link.getAttribute('data-google-goto-display') === 'true') link.textContent = destination;
+            link.removeAttribute('data-google-goto-source');
+            link.removeAttribute('data-google-goto-display');
+          }
+          updateReportStatistics();
+        }
+        resolved++;
+        scheduleReportSave();
+      } else {
+        failedAttempts++;
+        const exponent = Math.min(selectedState.attempts - 1, 5);
+        const retryDelay = Math.min(MAX_RETRY_DELAY_MS, INITIAL_RETRY_DELAY_MS * (2 ** exponent));
+        selectedState.nextAttemptAt = Date.now() + retryDelay;
+      }
+    } catch (_) {
+      failedAttempts++;
+      const exponent = Math.min(selectedState.attempts - 1, 5);
+      const retryDelay = Math.min(MAX_RETRY_DELAY_MS, INITIAL_RETRY_DELAY_MS * (2 ** exponent));
+      selectedState.nextAttemptAt = Date.now() + retryDelay;
+    } finally {
+      requestInProgress = false;
+      nextRequestAllowedAt = Date.now() + MIN_REQUEST_INTERVAL_MS;
+      updateSummary();
+      scheduleNextAttempt();
+    }
+  };
+
+  updateSummary();
+  void attemptNextSource();
+})();
+</script>`.replace('EXTENSION_ID_PLACEHOLDER', extensionId)
+    .replace('INITIAL_RESOLVED_PLACEHOLDER', String(Math.max(0, Number(initialResolved) || 0)))
+    .replace('TOTAL_TOKENS_PLACEHOLDER', String(Math.max(0, Number(totalTokens) || 0)))
+    .replace('EXCLUDED_DOMAINS_PLACEHOLDER', excludedDomainsJson);
+}
+
 function createReportHtml(report) {
   const filter = report.mediaFilter || { status: 'skipped' };
   const filterSummary = filter.status === 'completed'
@@ -1176,27 +1632,38 @@ function createReportHtml(report) {
         : `<p class="filter-summary"><b>Проверка региональности СМИ:</b> пропущена — ссылок для проверки нет.</p>`;
   const domainFilter = report.domainFilter || { status: 'disabled', excludedDomains: 0, excludedUniqueLinks: 0, excludedResultEntries: 0 };
   const domainFilterSummary = domainFilter.status === 'completed'
-    ? `<p class=\"filter-summary\"><b>Фильтр доменов профиля:</b> применено доменов: ${Number(domainFilter.excludedDomains || 0)}; исключено уникальных ссылок: ${Number(domainFilter.excludedUniqueLinks || 0)} (удалено вхождений: ${Number(domainFilter.excludedResultEntries || 0)}). Адреса исключённых ссылок не сохраняются в отчёте.</p>`
+    ? `<p id="domain-filter-summary" class="filter-summary"><b>Фильтр доменов профиля:</b> <span id="domain-filter-stats" data-excluded-domains="${Number(domainFilter.excludedDomains || 0)}" data-excluded-unique-links="${Number(domainFilter.excludedUniqueLinks || 0)}" data-excluded-result-entries="${Number(domainFilter.excludedResultEntries || 0)}">применено доменов: ${Number(domainFilter.excludedDomains || 0)}; исключено уникальных ссылок: ${Number(domainFilter.excludedUniqueLinks || 0)} (удалено вхождений: ${Number(domainFilter.excludedResultEntries || 0)}). Адреса исключённых ссылок не сохраняются в отчёте.</span></p>`
     : '';
   const gotoResolution = report.googleGotoResolution || { total: 0, resolved: 0, unresolved: 0, fromJson: 0, fromHtml: 0, fromRedirect: 0, domainHints: 0 };
   const gotoSummary = gotoResolution.total || gotoResolution.fromJson || gotoResolution.fromHtml
-    ? `<p class=\"filter-summary\"><b>Ссылки Google /goto:</b> прямых URL из JSON 2captcha — ${Number(gotoResolution.fromJson || 0)}; из HTML — ${Number(gotoResolution.fromHtml || 0)}; получено через перенаправление Google — ${Number(gotoResolution.fromRedirect || 0)}; не разрешено — ${Number(gotoResolution.unresolved || 0)} из ${Number(gotoResolution.total || 0)}. Для ${Number(gotoResolution.domainHints || 0)} неразрешённых ссылок найден домен сайта (это подсказка, а не точная ссылка на статью).</p>`
+    ? `<p id=\"google-goto-summary\" class=\"filter-summary\" role=\"status\" aria-live=\"polite\"><b>Ссылки Google /goto:</b> прямых URL из JSON 2captcha — ${Number(gotoResolution.fromJson || 0)}; из HTML — ${Number(gotoResolution.fromHtml || 0)}; получено через перенаправление Google — ${Number(gotoResolution.fromRedirect || 0)}; не разрешено — ${Number(gotoResolution.unresolved || 0)} из ${Number(gotoResolution.total || 0)}. Для ${Number(gotoResolution.domainHints || 0)} неразрешённых ссылок найден домен сайта (это подсказка, а не точная ссылка на статью).</p>`
+    : '';
+  const allReportItems = (report.queries || []).flatMap((queryReport) => (queryReport.pages || []).flatMap((page) => page.results || []));
+  const hiddenItems = report.mediaFilterHiddenResults || report.mediaFilter?.hiddenResults || [];
+  const allReportCount = allReportItems.length + hiddenItems.length;
+  const mainUniqueLinks = new Set(allReportItems.map((item) => normalizeRegionFilterUrl(item?.url)).filter(Boolean));
+  const hiddenUniqueLinks = new Set(hiddenItems.map((item) => normalizeRegionFilterUrl(item?.result?.url)).filter(Boolean));
+  const reportUniqueCount = new Set([...mainUniqueLinks, ...hiddenUniqueLinks]).size;
+  const resultsSummary = `<p id="report-results-summary" class="filter-summary">Результатов в отчёте: ${allReportCount}; в основном списке: ${allReportItems.length}; скрыто ChatGPT: ${hiddenItems.length}; уникальных ссылок: ${reportUniqueCount}.</p>`;
+  const googleGotoAttribute = (url, display = false) => isGoogleGotoUrl(url)
+    ? ` data-google-goto-source="${escapeHtml(url)}"${display ? ' data-google-goto-display="true"' : ''}`
     : '';
   const resultUrlMarkup = (result) => {
     const url = String(result?.url || '');
+    const gotoAttributes = googleGotoAttribute(url, true);
     const hint = isGoogleGotoUrl(url) && result?.siteUrlHint
-      ? `<div class=\"url-hint\">Домен из HTML Google (не точная ссылка): <a href=\"${escapeHtml(result.siteUrlHint)}\" target=\"_blank\" rel=\"noopener noreferrer\">${escapeHtml(result.displayUrl || result.siteUrlHint)}</a></div>`
+      ? `<div class="url-hint">Домен из HTML Google (не точная ссылка): <a href="${escapeHtml(result.siteUrlHint)}" target="_blank" rel="noopener noreferrer">${escapeHtml(result.displayUrl || result.siteUrlHint)}</a></div>`
       : '';
-    return `<div class=\"url\"><a href=\"${escapeHtml(url)}\" target=\"_blank\" rel=\"noopener noreferrer\">${escapeHtml(url)}</a>${hint}</div>`;
+    return `<div class="url"><a href="${escapeHtml(url)}"${gotoAttributes} target="_blank" rel="noopener noreferrer">${escapeHtml(url)}</a>${hint}</div>`;
   };
   const rows = report.queries.map((queryReport) => {
     const pages = queryReport.pages.map((page, pageIndex) => {
       let pageNumber = pageIndex + 1;
       try { pageNumber = Math.floor(Number(new URL(page.url).searchParams.get('start') || 0) / 10) + 1; } catch (_) { /* Keep the display index. */ }
       const resultCards = page.results.map((result, index) => `
-        <article class="result">
+        <article class="result" data-report-result-card="true">
           <div class="result-number">${index + 1}. Страница ${pageNumber}</div>
-          <h3><a href="${escapeHtml(result.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(result.title)}</a></h3>
+          <h3><a data-report-result-link="true" href="${escapeHtml(result.url)}"${googleGotoAttribute(String(result?.url || ''))} target="_blank" rel="noopener noreferrer">${escapeHtml(result.title)}</a></h3>
           ${resultUrlMarkup(result)}
           <p>${escapeHtml(result.snippet)}</p>
         </article>`).join('');
@@ -1204,20 +1671,23 @@ function createReportHtml(report) {
     }).join('');
     return `<section class="query"><h2>Запрос: ${escapeHtml(queryReport.query)}</h2>${queryReport.error ? `<p class="warning">${escapeHtml(queryReport.error)}</p>` : ''}${pages}</section>`;
   }).join('');
-  const hiddenItems = report.mediaFilterHiddenResults || report.mediaFilter?.hiddenResults || [];
-  const hiddenRows = hiddenItems.map((item, index) => `<article class="result hidden-result"><div class="result-number">${index + 1}. Скрытый результат · запрос: ${escapeHtml(item.query || '—')} · страница ${Number(item.pageIndex || 1)}</div><h3><a href="${escapeHtml(item.result?.url || '')}" target="_blank" rel="noopener noreferrer">${escapeHtml(item.result?.title || item.result?.url || 'Без названия')}</a></h3>${resultUrlMarkup(item.result || {})}<p>${escapeHtml(item.result?.snippet || '')}</p><p class="exclusion-reason"><b>Объяснение ChatGPT:</b> ${escapeHtml(item.reason || 'Причина не указана.')}</p></article>`).join('');
-  const hiddenSection = hiddenItems.length ? `<details class="hidden-results"><summary>Показать скрытые результаты ChatGPT (${hiddenItems.length})</summary><p class="hidden-intro">Эти ссылки исключены из основного списка. Здесь сохранены исходные результаты и объяснения ChatGPT.</p>${hiddenRows}</details>` : '';
+  const hiddenRows = hiddenItems.map((item, index) => `<article class="result hidden-result" data-report-result-card="true" data-report-hidden-result="true"><div class="result-number">${index + 1}. Скрытый результат · запрос: ${escapeHtml(item.query || '—')} · страница ${Number(item.pageIndex || 1)}</div><h3><a data-report-result-link="true" href="${escapeHtml(item.result?.url || '')}"${googleGotoAttribute(String(item.result?.url || ''))} target="_blank" rel="noopener noreferrer">${escapeHtml(item.result?.title || item.result?.url || 'Без названия')}</a></h3>${resultUrlMarkup(item.result || {})}<p>${escapeHtml(item.result?.snippet || '')}</p><p class="exclusion-reason"><b>Объяснение ChatGPT:</b> ${escapeHtml(item.reason || 'Причина не указана.')}</p></article>`).join('');
+  const hiddenSection = hiddenItems.length ? `<details id="hidden-results-section" class="hidden-results"><summary id="hidden-results-summary">Показать скрытые результаты ChatGPT (${hiddenItems.length})</summary><p class="hidden-intro">Эти ссылки исключены из основного списка. Здесь сохранены исходные результаты и объяснения ChatGPT.</p>${hiddenRows}</details>` : '';
   const periodSelection = report.periodSelection || {};
-  const periodMetadata = `<meta name="google-region-monitor:period-type" content="${escapeHtml(periodSelection.type || 'relative')}"><meta name="google-region-monitor:period-value" content="${escapeHtml(periodSelection.value || '')}"><meta name="google-region-monitor:period-start" content="${escapeHtml(periodSelection.startDate || '')}"><meta name="google-region-monitor:period-end" content="${escapeHtml(periodSelection.endDate || '')}">`;
+  const reportId = String(report.reportId || `grm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
+  const periodMetadata = `<meta name="google-region-monitor:period-type" content="${escapeHtml(periodSelection.type || 'relative')}"><meta name="google-region-monitor:period-value" content="${escapeHtml(periodSelection.value || '')}"><meta name="google-region-monitor:period-start" content="${escapeHtml(periodSelection.startDate || '')}"><meta name="google-region-monitor:period-end" content="${escapeHtml(periodSelection.endDate || '')}"><meta name="google-region-monitor:report-id" content="${escapeHtml(reportId)}">`;
+  const autoSaveControls = Number(gotoResolution.unresolved || 0) > 0
+    ? `<div class="report-autosave"><button type="button" id="report-autosave-button">Включить автосохранение в этот файл</button><span id="report-autosave-status" role="status" aria-live="polite">После выбора этого HTML-файла разрешённые ссылки будут сохраняться в него автоматически.</span></div>`
+    : '';
   return `<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${periodMetadata}<title>Google Search Report — ${escapeHtml(report.profile.name)}</title>
 <style>
-:root{font-family:Arial,Helvetica,sans-serif;color:#202124;background:#f7f8fa}body{margin:0;padding:28px;max-width:1100px;margin-inline:auto}header{padding:22px;background:#fff;border:1px solid #e3e6eb;border-radius:14px;margin-bottom:22px}h1{font-size:24px;margin:0 0 10px}h2{font-size:19px;margin:0 0 14px}h3{font-size:15px;margin:6px 0}p{line-height:1.5}.meta,.url{font-size:12px;color:#687078;overflow-wrap:anywhere}.url-hint{margin-top:4px;color:#7a5a16;font-size:11px}.query{padding:18px;background:#fff;border:1px solid #e3e6eb;border-radius:14px;margin:16px 0}.page{border-top:1px solid #e9ecef;padding-top:12px;margin-top:14px}.result{padding:12px 0;border-top:1px dashed #e5e8ec}.result:first-of-type{border-top:0}.result-number{font-size:11px;color:#687078}.result a{color:#1558b0;text-decoration:none}.result a:hover{text-decoration:underline}.result p{margin:7px 0}.warning{color:#a50e0e;background:#fce8e6;padding:10px;border-radius:8px}.filter-summary{padding:10px 12px;background:#f1f5fb;border-radius:8px;font-size:12px}.filter-summary.warning{color:#8b1e1e;background:#fce8e6}.hidden-results{margin:18px 0;padding:14px 16px;background:#fff;border:1px solid #e3e6eb;border-radius:12px}.hidden-results summary{cursor:pointer;font-weight:700;color:#3c4043}.hidden-intro{font-size:12px;color:#687078}.hidden-result{padding:12px 0;border-top:1px dashed #e5e8ec}.exclusion-reason{padding:9px 11px;background:#fff7e6;border-radius:7px;font-size:12px}footer{color:#687078;font-size:11px;margin-top:20px}@media print{body{padding:0;background:#fff}.query,header{break-inside:avoid}}
+:root{font-family:Arial,Helvetica,sans-serif;color:#202124;background:#f7f8fa}body{margin:0;padding:28px;max-width:1100px;margin-inline:auto}header{padding:22px;background:#fff;border:1px solid #e3e6eb;border-radius:14px;margin-bottom:22px}h1{font-size:24px;margin:0 0 10px}h2{font-size:19px;margin:0 0 14px}h3{font-size:15px;margin:6px 0}p{line-height:1.5}.meta,.url{font-size:12px;color:#687078;overflow-wrap:anywhere}.url-hint{margin-top:4px;color:#7a5a16;font-size:11px}.query{padding:18px;background:#fff;border:1px solid #e3e6eb;border-radius:14px;margin:16px 0}.page{border-top:1px solid #e9ecef;padding-top:12px;margin-top:14px}.result{padding:12px 0;border-top:1px dashed #e5e8ec}.result:first-of-type{border-top:0}.result-number{font-size:11px;color:#687078}.result a{color:#1558b0;text-decoration:none}.result a:hover{text-decoration:underline}.result p{margin:7px 0}.warning{color:#a50e0e;background:#fce8e6;padding:10px;border-radius:8px}.filter-summary{padding:10px 12px;background:#f1f5fb;border-radius:8px;font-size:12px}.filter-summary.warning{color:#8b1e1e;background:#fce8e6}.report-autosave{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px;padding:12px;background:#f1f5fb;border-radius:8px;font-size:12px}.report-autosave button{border:0;border-radius:7px;padding:9px 12px;background:#1a73e8;color:#fff;font-weight:600;cursor:pointer}.report-autosave button:disabled{opacity:.6;cursor:wait}.report-autosave span{color:#4d5662;line-height:1.45}.hidden-results{margin:18px 0;padding:14px 16px;background:#fff;border:1px solid #e3e6eb;border-radius:12px}.hidden-results summary{cursor:pointer;font-weight:700;color:#3c4043}.hidden-intro{font-size:12px;color:#687078}.hidden-result{padding:12px 0;border-top:1px dashed #e5e8ec}.exclusion-reason{padding:9px 11px;background:#fff7e6;border-radius:7px;font-size:12px}footer{color:#687078;font-size:11px;margin-top:20px}@media print{body{padding:0;background:#fff}.query,header{break-inside:avoid}}
 </style></head><body>
-<header><h1>Отчёт мониторинга Google</h1><p><b>Профиль:</b> ${escapeHtml(report.profile.name)}<br><b>Язык интерфейса:</b> ${escapeHtml(report.profile.interfaceLang || 'не задан')}<br><b>Языки результатов:</b> ${escapeHtml(report.profile.resultLangs || 'без фильтра')}<br><b>Регион:</b> ${escapeHtml(report.profile.region || 'по умолчанию')}<br><b>Передача настроек:</b> язык, страна и фильтр языка передаются прямо в ссылке поиска (hl, gl, lr)<br><b>Похожие результаты:</b> ${report.searchBackend === '2captcha' ? 'параметр filter=0 не используется в Google Search API' : report.searchBackend === '2captcha-scrape' ? 'параметр filter=0 передаётся в URL Google' : 'запрошено включение (filter=0)'}<br><b>Период:</b> ${escapeHtml(report.periodLabel)}<br><b>Источник выдачи:</b> ${report.searchBackend === '2captcha' ? '2Captcha Google Search API' : report.searchBackend === '2captcha-scrape' ? '2Captcha Scrape (HTML постранично)' : 'Браузер пользователя'}<br><b>Минимальный интервал Google:</b> ${report.searchBackend.startsWith('2captcha') ? `не применяется; максимум ${Number(report.twoCaptchaMaxConcurrentTasks || 1)} одновременных заданий` : `${Number(report.googleSearchMinIntervalSeconds ?? 2)} сек.`}<br><b>Создан:</b> ${escapeHtml(report.createdAt)}<br><b>Выбрано запросов:</b> ${report.selectedQueryCount || report.queries.length}<br><b>Запросов начато:</b> ${Number(report.startedQueryCount ?? report.queries.length)}<br><b>Статус:</b> ${report.stoppedByUser ? 'Остановлен пользователем; включены уже собранные результаты' : report.googleBlocked ? 'Google ограничил запросы; сохранены ранее собранные результаты' : 'Завершён'}</p>${domainFilterSummary}${filterSummary}${gotoSummary}</header>
+<header><h1>Отчёт мониторинга Google</h1><p><b>Профиль:</b> ${escapeHtml(report.profile.name)}<br><b>Язык интерфейса:</b> ${escapeHtml(report.profile.interfaceLang || 'не задан')}<br><b>Языки результатов:</b> ${escapeHtml(report.profile.resultLangs || 'без фильтра')}<br><b>Регион:</b> ${escapeHtml(report.profile.region || 'по умолчанию')}<br><b>Передача настроек:</b> язык, страна и фильтр языка передаются прямо в ссылке поиска (hl, gl, lr)<br><b>Похожие результаты:</b> ${report.searchBackend === '2captcha' ? 'параметр filter=0 не используется в Google Search API' : report.searchBackend === '2captcha-scrape' ? 'параметр filter=0 передаётся в URL Google' : 'запрошено включение (filter=0)'}<br><b>Период:</b> ${escapeHtml(report.periodLabel)}<br><b>Источник выдачи:</b> ${report.searchBackend === '2captcha' ? '2Captcha Google Search API' : report.searchBackend === '2captcha-scrape' ? '2Captcha Scrape (HTML постранично)' : 'Браузер пользователя'}<br><b>Минимальный интервал Google:</b> ${report.searchBackend.startsWith('2captcha') ? `не применяется; максимум ${Number(report.twoCaptchaMaxConcurrentTasks || 1)} одновременных заданий` : `${Number(report.googleSearchMinIntervalSeconds ?? 2)} сек.`}<br><b>Создан:</b> ${escapeHtml(report.createdAt)}<br><b>Выбрано запросов:</b> ${report.selectedQueryCount || report.queries.length}<br><b>Запросов начато:</b> ${Number(report.startedQueryCount ?? report.queries.length)}<br><b>Статус:</b> ${report.stoppedByUser ? 'Остановлен пользователем; включены уже собранные результаты' : report.googleBlocked ? 'Google ограничил запросы; сохранены ранее собранные результаты' : 'Завершён'}</p>${resultsSummary}${domainFilterSummary}${filterSummary}${gotoSummary}${autoSaveControls}</header>
 ${rows}
 ${hiddenSection}
-<footer>Отчёт создан расширением Google Region Monitor. Ссылки на результаты открываются в новых вкладках.</footer></body></html>`;
+<footer>Отчёт создан расширением Google Region Monitor. Ссылки на результаты открываются в новых вкладках.</footer>${createReportGoogleGotoResolverScript(gotoResolution.resolved, gotoResolution.total, domainFilter.excludedDomainList || [])}</body></html>`;
 }
 
 function sleep(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
@@ -1303,18 +1773,18 @@ function getReportResultHostnames(result) {
 function filterReportResultsByExcludedDomains(report, profile) {
   const excludedDomains = normalizeExcludedDomains(profile?.excludedDomains);
   if (!excludedDomains.length) {
-    return { status: 'disabled', excludedDomains: 0, excludedUniqueLinks: 0, excludedResultEntries: 0 };
+    return { status: 'disabled', excludedDomains: 0, excludedUniqueLinks: 0, excludedResultEntries: 0, excludedDomainList: [] };
   }
   const excludedUniqueKeys = new Set();
   let excludedResultEntries = 0;
+  const isExcludedResult = (result) => getReportResultHostnames(result).some((hostname) => excludedDomains.some((domain) => (
+    domain.startsWith('.') ? hostname.endsWith(domain) : (hostname === domain || hostname.endsWith(`.${domain}`))
+  )));
   for (const queryReport of report.queries || []) {
     for (const page of queryReport.pages || []) {
       const kept = [];
       for (const result of page.results || []) {
-        const matches = getReportResultHostnames(result).some((hostname) => excludedDomains.some((domain) => (
-          hostname === domain || hostname.endsWith(`.${domain}`)
-        )));
-        if (matches) {
+        if (isExcludedResult(result)) {
           excludedResultEntries++;
           excludedUniqueKeys.add(normalizeRegionFilterUrl(result.url) || String(result.url || ''));
         } else {
@@ -1324,9 +1794,27 @@ function filterReportResultsByExcludedDomains(report, profile) {
       page.results = kept;
     }
   }
+  const hiddenResults = report.mediaFilterHiddenResults || report.mediaFilter?.hiddenResults;
+  if (Array.isArray(hiddenResults)) {
+    const keptHiddenResults = [];
+    for (const item of hiddenResults) {
+      if (isExcludedResult(item?.result || {})) {
+        excludedResultEntries++;
+        const url = item?.result?.url || '';
+        excludedUniqueKeys.add(normalizeRegionFilterUrl(url) || String(url));
+      } else {
+        keptHiddenResults.push(item);
+      }
+    }
+    report.mediaFilterHiddenResults = keptHiddenResults;
+    if (report.mediaFilter && Array.isArray(report.mediaFilter.hiddenResults)) {
+      report.mediaFilter.hiddenResults = keptHiddenResults;
+    }
+  }
   return {
     status: 'completed',
     excludedDomains: excludedDomains.length,
+    excludedDomainList: excludedDomains,
     excludedUniqueLinks: excludedUniqueKeys.size,
     excludedResultEntries
   };
@@ -3159,6 +3647,7 @@ $('run-report').addEventListener('click', async () => {
       report.domainFilter = {
         status: 'completed',
         excludedDomains: finalDomainFilter.excludedDomains,
+        excludedDomainList: finalDomainFilter.excludedDomainList,
         excludedUniqueLinks: Number(report.domainFilter?.excludedUniqueLinks || 0) + finalDomainFilter.excludedUniqueLinks,
         excludedResultEntries: Number(report.domainFilter?.excludedResultEntries || 0) + finalDomainFilter.excludedResultEntries
       };

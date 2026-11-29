@@ -87,3 +87,39 @@ test('empty or invalid exclusion settings leave report results unchanged', () =>
   assert.equal(report.queries[0].pages[0].results.length, 1);
 });
 
+
+
+test('profile-domain filter removes already hidden ChatGPT results from the report too', () => {
+  const hidden = [
+    { query: 'example query', pageIndex: 1, result: { title: 'Excluded hidden result', url: 'https://m.facebook.com/article' }, reason: 'outside region' },
+    { query: 'example query', pageIndex: 1, result: { title: 'Allowed hidden result', url: 'https://publisher.example/article' }, reason: 'outside region' }
+  ];
+  const report = {
+    queries: [{ pages: [{ results: [{ title: 'Visible', url: 'https://publisher.example/visible' }] }] }],
+    mediaFilterHiddenResults: hidden,
+    mediaFilter: { hiddenResults: hidden }
+  };
+  const stats = domainFilter.filterReportResultsByExcludedDomains(report, { excludedDomains: ['facebook.com'] });
+  assert.equal(stats.excludedUniqueLinks, 1);
+  assert.equal(stats.excludedResultEntries, 1);
+  assert.deepEqual(report.mediaFilterHiddenResults.map((item) => item.result.title), ['Allowed hidden result']);
+  assert.deepEqual(report.mediaFilter.hiddenResults.map((item) => item.result.title), ['Allowed hidden result']);
+});
+
+test('leading-dot TLD entries are preserved as suffix rules alongside ordinary domains', () => {
+  assert.deepEqual(normalizeExcludedDomains('facebook.com, .ru\n.vn'), ['facebook.com', '.ru', '.vn']);
+});
+
+test('TLD suffix rules exclude every matching zone but not lookalike endings', () => {
+  const report = { queries: [{ pages: [{ results: [
+    { title: 'RU', url: 'https://news.example.ru/story' },
+    { title: 'VN', url: 'https://publisher.vn/article' },
+    { title: 'Nested', url: 'https://sub.site.com.ru/path' },
+    { title: 'Not RU', url: 'https://example.rus/story' },
+    { title: 'Other', url: 'https://example.com/story' }
+  ] }] }] };
+  const stats = domainFilter.filterReportResultsByExcludedDomains(report, { excludedDomains: ['.ru', '.vn'] });
+  assert.equal(stats.excludedDomains, 2);
+  assert.equal(stats.excludedResultEntries, 3);
+  assert.deepEqual(report.queries[0].pages[0].results.map((result) => result.title), ['Not RU', 'Other']);
+});
