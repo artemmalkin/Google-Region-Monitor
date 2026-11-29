@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-29T20:41:57.032Z",
+  "updatedAt": "2026-11-29T20:48:33.206Z",
   "profiles": [
     {
       "id": "argentina",
@@ -522,7 +522,8 @@
           "id": "energy",
           "name": "Энергетическая сфера",
           "queries": [
-            "energía nuclear SMR plantas México"
+            "energía nuclear SMR plantas México",
+            "plantas"
           ]
         },
         {
@@ -537,6 +538,7 @@
         "Rosatom energía nuclear México OR \"rosatom\"",
         "Westinghouse OR EDF OR Framatome OR KHNP OR CNNC energía nuclear México",
         "energía nuclear SMR plantas México",
+        "plantas",
         "política nuclear opinión pública México"
       ]
     },
