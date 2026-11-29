@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-29T19:04:17.998Z",
+  "updatedAt": "2026-11-29T19:05:29.972Z",
   "profiles": [
     {
       "id": "argentina",
@@ -836,8 +836,17 @@
       "interfaceLang": "ko",
       "resultLangs": "ko, en",
       "region": "KR",
+      "excludedDomains": [
+        "facebook.com",
+        "instagram.com",
+        "youtube.com",
+        "tiktok.com",
+        "threads.com",
+        "x.com",
+        ".vn"
+      ],
       "profileGroup": "Восточная и Юго-Восточная Азия",
-      "queryGroupsRevision": 4,
+      "queryGroupsRevision": 2,
       "queryGroups": [
         {
           "id": "rosatom-projects",
