@@ -344,11 +344,21 @@ function readQueryGroupsFromEditor() {
 // В профиле по-прежнему хранятся коды (hl, gl, lr), чтобы не ломать стандартные
 // профили из GitHub, экспорт/импорт и синхронизацию. Пользователь видит только
 // названия; коды подставляются в ссылку поиска автоматически.
-const GOOGLE_LANGUAGE_CODES = ('af am ar az be bg bn bs ca cs da de el en es et fa fi fr gu hi hr hu hy id is it iw ja ka kk km kn ko ky lo lt lv mk ml mn mr ms my ne nl no pa pl pt ro ru si sk sl sq sr sv sw ta te tg th tk tl tr uk ur uz vi zh-CN zh-TW').split(' ');
+const GOOGLE_LANGUAGE_CODES = ('af am ar az be bg bh bn bs ca cs cy da de el en en-GB eo es es-419 et eu fa fi fil fo fr fr-CA fy ga gd gl gu hi hr hu hy ia id is it iw ja jw ka kk km kn ko ky la lo lt lv mk ml mn mr ms mt my ne nl nn no oc pa pl pt-BR pt-PT ro ru si sk sl sm sq sr sr-Latn su sv sw ta te th ti tl tr uk ur uz vi xh zh-CN zh-TW zu').split(' ');
+// Google's published hl tables differ: the JSON API lists 80+ languages, while
+// the XML appendix includes extra regional variants. Keep their combined values.
+// Keep lr separate from hl: not every interface language has an lr value.
+// Current Google Search SERP parameter references include lang_th and lang_vi,
+// although Google's legacy Programmable Search Engine appendix omits those two values.
+const GOOGLE_RESULT_LANGUAGE_CODES = ('ar bg ca zh-CN zh-TW hr cs da nl en et fi fr de el iw hu is id it ja ko lv lt no pl pt ro ru sr sk sl es sv th tr vi').split(' ');
+const GOOGLE_RESULT_LANGUAGE_ALIASES = Object.freeze({
+  'en-gb': 'en', 'fr-ca': 'fr', 'pt-br': 'pt', 'pt-pt': 'pt', 'es-419': 'es', 'sr-latn': 'sr'
+});
 const GOOGLE_REGION_CODES = ('AF AL DZ AS AD AO AI AG AR AM AW AU AT AZ BS BH BD BB BY BE BZ BJ BM BT BO BA BW BR BN BG BF BI KH CM CA CV KY CF TD CL CN CO KM CG CD CK CR CI HR CU CY CZ DK DJ DM DO EC EG SV GQ ER EE SZ ET FJ FI FR GF PF GA GM GE DE GH GI GR GL GD GP GU GT GG GN GW GY HT HN HK HU IS IN ID IR IQ IE IM IL IT JM JP JE JO KZ KE KI KW KG LA LV LB LS LR LY LI LT LU MO MG MW MY MV ML MT MQ MR MU YT MX FM MD MC MN ME MS MA MZ MM NA NR NP NL NC NZ NI NE NG NU NF MK NO OM PK PW PS PA PG PY PE PH PL PT PR QA RE RO RU RW WS SM ST SA SN RS SC SL SG SK SI SB SO ZA KR SS ES LK SH VC SD SR SE CH SY TW TJ TZ TH TL TG TK TO TT TN TR TM TC TV UG UA AE GB US UY UZ VU VE VN VI WF YE ZM ZW XK').split(' ');
 const SPECIAL_LANGUAGE_LABELS = {
   'zh-CN': 'Китайский (упрощённый)', 'zh-TW': 'Китайский (традиционный)',
-  iw: 'Иврит — עברית', tl: 'Филиппинский (тагальский) — Tagalog', no: 'Норвежский — Norsk'
+  iw: 'Иврит — עברית', tl: 'Филиппинский (тагальский) — Tagalog', no: 'Норвежский — Norsk',
+  sm: 'Амхарский (код Google JSON API: sm)'
 };
 const NO_VALUE_LABEL = '— Не задавать —';
 let languageOptionsCache = null;
@@ -404,6 +414,23 @@ function parseResultLangs(value) {
     .map((item) => item.trim().replace(/^lang_/i, ''))
     .filter((item) => item && !seen.has(item.toLowerCase()) && seen.add(item.toLowerCase()));
 }
+function getGoogleResultLanguageFilter(value) {
+  const requested = parseResultLangs(value);
+  const applied = [];
+  const unsupported = [];
+  requested.forEach((code) => {
+    const normalized = GOOGLE_RESULT_LANGUAGE_ALIASES[code.toLowerCase()] || code;
+    const canonical = GOOGLE_RESULT_LANGUAGE_CODES.find((item) => item.toLowerCase() === normalized.toLowerCase());
+    if (!canonical) unsupported.push(code);
+    else if (!applied.some((item) => item.toLowerCase() === canonical.toLowerCase())) applied.push(canonical);
+  });
+  // Do not partially filter a multilingual profile: that would silently exclude
+  // the languages for which Google does not publish an lr collection value.
+  return { requested, applied, unsupported, parameter: unsupported.length ? '' : applied.map((code) => `lang_${code}`).join('|') };
+}
+function resultLanguageOptions() {
+  return GOOGLE_RESULT_LANGUAGE_CODES.map((code) => ({ code, label: labelForLanguageCode(code) }));
+}
 function renderResultLangsUi() {
   const selected = parseResultLangs($('results-langs').value);
   const chips = $('results-langs-chips');
@@ -416,16 +443,20 @@ function renderResultLangsUi() {
   }
   selected.forEach((code) => {
     const chip = document.createElement('span'); chip.className = 'chip';
-    const text = document.createElement('span'); text.textContent = labelForLanguageCode(code);
+    const languageName = labelForLanguageCode(code);
+    const supported = Boolean(getGoogleResultLanguageFilter(code).parameter);
+    const text = document.createElement('span');
+    text.textContent = supported ? languageName : `${languageName} — нет документированного фильтра lr`;
     const remove = document.createElement('button');
     remove.type = 'button'; remove.className = 'chip-remove'; remove.textContent = '×';
-    remove.title = 'Убрать язык'; remove.setAttribute('aria-label', `Убрать язык: ${labelForLanguageCode(code)}`);
+    remove.title = 'Убрать язык'; remove.setAttribute('aria-label', `Убрать язык: ${languageName}`);
     remove.dataset.code = code;
+    chip.title = supported ? `Google lr: ${getGoogleResultLanguageFilter(code).parameter}` : 'Код сохранён в профиле, но Google не публикует для него значение lr. Такой профиль запускается без языкового фильтра, чтобы не исключать выбранный язык.';
     chip.append(text, remove); chips.append(chip);
   });
   const add = $('results-lang-add');
   add.replaceChildren(new Option(selected.length ? '+ Добавить ещё язык…' : '+ Выбрать язык…', ''));
-  languageOptions().forEach((item) => {
+  resultLanguageOptions().forEach((item) => {
     if (selected.some((code) => code.toLowerCase() === item.code.toLowerCase())) return;
     add.append(new Option(item.label, item.code));
   });
@@ -817,11 +848,8 @@ function createSearchUrl(query, profile, period, start = 0, dateRange = null) {
   if (start) url.searchParams.set('start', String(start));
   if (profile.interfaceLang) url.searchParams.set('hl', profile.interfaceLang.trim());
   if (profile.region) url.searchParams.set('gl', profile.region.trim().toUpperCase());
-  const langs = (profile.resultLangs || '').split(',').map((value) => value.trim()).filter(Boolean);
-  if (langs.length) {
-    const codes = langs.map((value) => value.startsWith('lang_') ? value : `lang_${value}`);
-    url.searchParams.set('lr', codes.join('|'));
-  }
+  const resultLanguageFilter = getGoogleResultLanguageFilter(profile.resultLangs);
+  if (resultLanguageFilter.parameter) url.searchParams.set('lr', resultLanguageFilter.parameter);
   if (period === 'custom') url.searchParams.set('tbs', buildGoogleDateRangeFilter(dateRange));
   else if (period !== 'all') url.searchParams.set('tbs', `qdr:${period}`);
   return url.toString();
@@ -1673,6 +1701,12 @@ function createReportHtml(report) {
   }).join('');
   const hiddenRows = hiddenItems.map((item, index) => `<article class="result hidden-result" data-report-result-card="true" data-report-hidden-result="true"><div class="result-number">${index + 1}. Скрытый результат · запрос: ${escapeHtml(item.query || '—')} · страница ${Number(item.pageIndex || 1)}</div><h3><a data-report-result-link="true" href="${escapeHtml(item.result?.url || '')}"${googleGotoAttribute(String(item.result?.url || ''))} target="_blank" rel="noopener noreferrer">${escapeHtml(item.result?.title || item.result?.url || 'Без названия')}</a></h3>${resultUrlMarkup(item.result || {})}<p>${escapeHtml(item.result?.snippet || '')}</p><p class="exclusion-reason"><b>Объяснение ChatGPT:</b> ${escapeHtml(item.reason || 'Причина не указана.')}</p></article>`).join('');
   const hiddenSection = hiddenItems.length ? `<details id="hidden-results-section" class="hidden-results"><summary id="hidden-results-summary">Показать скрытые результаты ChatGPT (${hiddenItems.length})</summary><p class="hidden-intro">Эти ссылки исключены из основного списка. Здесь сохранены исходные результаты и объяснения ChatGPT.</p>${hiddenRows}</details>` : '';
+  const resultLanguageFilter = getGoogleResultLanguageFilter(report.profile.resultLangs);
+  const resultLanguageFilterSummary = resultLanguageFilter.parameter
+    ? `передан: ${escapeHtml(resultLanguageFilter.parameter)}`
+    : resultLanguageFilter.unsupported.length
+      ? `не передан: нет документированных значений lr для ${escapeHtml(resultLanguageFilter.unsupported.join(', '))}; языки результатов определяются Google автоматически`
+      : 'не задан; языки результатов определяются Google автоматически';
   const periodSelection = report.periodSelection || {};
   const reportId = String(report.reportId || `grm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
   const periodMetadata = `<meta name="google-region-monitor:period-type" content="${escapeHtml(periodSelection.type || 'relative')}"><meta name="google-region-monitor:period-value" content="${escapeHtml(periodSelection.value || '')}"><meta name="google-region-monitor:period-start" content="${escapeHtml(periodSelection.startDate || '')}"><meta name="google-region-monitor:period-end" content="${escapeHtml(periodSelection.endDate || '')}"><meta name="google-region-monitor:report-id" content="${escapeHtml(reportId)}">`;
@@ -1684,7 +1718,7 @@ function createReportHtml(report) {
 <style>
 :root{font-family:Arial,Helvetica,sans-serif;color:#202124;background:#f7f8fa}body{margin:0;padding:28px;max-width:1100px;margin-inline:auto}header{padding:22px;background:#fff;border:1px solid #e3e6eb;border-radius:14px;margin-bottom:22px}h1{font-size:24px;margin:0 0 10px}h2{font-size:19px;margin:0 0 14px}h3{font-size:15px;margin:6px 0}p{line-height:1.5}.meta,.url{font-size:12px;color:#687078;overflow-wrap:anywhere}.url-hint{margin-top:4px;color:#7a5a16;font-size:11px}.query{padding:18px;background:#fff;border:1px solid #e3e6eb;border-radius:14px;margin:16px 0}.page{border-top:1px solid #e9ecef;padding-top:12px;margin-top:14px}.result{padding:12px 0;border-top:1px dashed #e5e8ec}.result:first-of-type{border-top:0}.result-number{font-size:11px;color:#687078}.result a{color:#1558b0;text-decoration:none}.result a:hover{text-decoration:underline}.result p{margin:7px 0}.warning{color:#a50e0e;background:#fce8e6;padding:10px;border-radius:8px}.filter-summary{padding:10px 12px;background:#f1f5fb;border-radius:8px;font-size:12px}.filter-summary.warning{color:#8b1e1e;background:#fce8e6}.report-autosave{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px;padding:12px;background:#f1f5fb;border-radius:8px;font-size:12px}.report-autosave button{border:0;border-radius:7px;padding:9px 12px;background:#1a73e8;color:#fff;font-weight:600;cursor:pointer}.report-autosave button:disabled{opacity:.6;cursor:wait}.report-autosave span{color:#4d5662;line-height:1.45}.hidden-results{margin:18px 0;padding:14px 16px;background:#fff;border:1px solid #e3e6eb;border-radius:12px}.hidden-results summary{cursor:pointer;font-weight:700;color:#3c4043}.hidden-intro{font-size:12px;color:#687078}.hidden-result{padding:12px 0;border-top:1px dashed #e5e8ec}.exclusion-reason{padding:9px 11px;background:#fff7e6;border-radius:7px;font-size:12px}footer{color:#687078;font-size:11px;margin-top:20px}@media print{body{padding:0;background:#fff}.query,header{break-inside:avoid}}
 </style></head><body>
-<header><h1>Отчёт мониторинга Google</h1><p><b>Профиль:</b> ${escapeHtml(report.profile.name)}<br><b>Язык интерфейса:</b> ${escapeHtml(report.profile.interfaceLang || 'не задан')}<br><b>Языки результатов:</b> ${escapeHtml(report.profile.resultLangs || 'без фильтра')}<br><b>Регион:</b> ${escapeHtml(report.profile.region || 'по умолчанию')}<br><b>Передача настроек:</b> язык, страна и фильтр языка передаются прямо в ссылке поиска (hl, gl, lr)<br><b>Похожие результаты:</b> ${report.searchBackend === '2captcha' ? 'параметр filter=0 не используется в Google Search API' : report.searchBackend === '2captcha-scrape' ? 'параметр filter=0 передаётся в URL Google' : 'запрошено включение (filter=0)'}<br><b>Период:</b> ${escapeHtml(report.periodLabel)}<br><b>Источник выдачи:</b> ${report.searchBackend === '2captcha' ? '2Captcha Google Search API' : report.searchBackend === '2captcha-scrape' ? '2Captcha Scrape (HTML постранично)' : 'Браузер пользователя'}<br><b>Минимальный интервал Google:</b> ${report.searchBackend.startsWith('2captcha') ? `не применяется; максимум ${Number(report.twoCaptchaMaxConcurrentTasks || 1)} одновременных заданий` : `${Number(report.googleSearchMinIntervalSeconds ?? 2)} сек.`}<br><b>Создан:</b> ${escapeHtml(report.createdAt)}<br><b>Выбрано запросов:</b> ${report.selectedQueryCount || report.queries.length}<br><b>Запросов начато:</b> ${Number(report.startedQueryCount ?? report.queries.length)}<br><b>Статус:</b> ${report.stoppedByUser ? 'Остановлен пользователем; включены уже собранные результаты' : report.googleBlocked ? 'Google ограничил запросы; сохранены ранее собранные результаты' : 'Завершён'}</p>${resultsSummary}${domainFilterSummary}${filterSummary}${gotoSummary}${autoSaveControls}</header>
+<header><h1>Отчёт мониторинга Google</h1><p><b>Профиль:</b> ${escapeHtml(report.profile.name)}<br><b>Язык интерфейса Google (hl):</b> ${escapeHtml(report.profile.interfaceLang || 'не задан')}<br><b>Языки результатов в профиле:</b> ${escapeHtml(report.profile.resultLangs || 'не заданы')}<br><b>Фактический фильтр результатов (lr):</b> ${resultLanguageFilterSummary}<br><b>Регион (gl):</b> ${escapeHtml(report.profile.region || 'по умолчанию')}<br><b>Передача настроек:</b> язык интерфейса и регион передаются в ссылке поиска; фильтр lr добавляется только для документированных Google языковых кодов<br><b>Похожие результаты:</b> ${report.searchBackend === '2captcha' ? 'параметр filter=0 не используется в Google Search API' : report.searchBackend === '2captcha-scrape' ? 'параметр filter=0 передаётся в URL Google' : 'запрошено включение (filter=0)'}<br><b>Период:</b> ${escapeHtml(report.periodLabel)}<br><b>Источник выдачи:</b> ${report.searchBackend === '2captcha' ? '2Captcha Google Search API' : report.searchBackend === '2captcha-scrape' ? '2Captcha Scrape (HTML постранично)' : 'Браузер пользователя'}<br><b>Минимальный интервал Google:</b> ${report.searchBackend.startsWith('2captcha') ? `не применяется; максимум ${Number(report.twoCaptchaMaxConcurrentTasks || 1)} одновременных заданий` : `${Number(report.googleSearchMinIntervalSeconds ?? 2)} сек.`}<br><b>Создан:</b> ${escapeHtml(report.createdAt)}<br><b>Выбрано запросов:</b> ${report.selectedQueryCount || report.queries.length}<br><b>Запросов начато:</b> ${Number(report.startedQueryCount ?? report.queries.length)}<br><b>Статус:</b> ${report.stoppedByUser ? 'Остановлен пользователем; включены уже собранные результаты' : report.googleBlocked ? 'Google ограничил запросы; сохранены ранее собранные результаты' : 'Завершён'}</p>${resultsSummary}${domainFilterSummary}${filterSummary}${gotoSummary}${autoSaveControls}</header>
 ${rows}
 ${hiddenSection}
 <footer>Отчёт создан расширением Google Region Monitor. Ссылки на результаты открываются в новых вкладках.</footer>${createReportGoogleGotoResolverScript(gotoResolution.resolved, gotoResolution.total, domainFilter.excludedDomainList || [])}</body></html>`;
@@ -3427,7 +3461,15 @@ $('run-report').addEventListener('click', async () => {
   addLog(`Профиль для этого запуска зафиксирован: «${profile.name}» (${selectedKey}).`);
   addLog(`Выбрано запросов: ${queryList.length}.`);
   addLog(`Период поиска: ${periodLabel}${dateRange ? ` (фильтр Google: ${buildGoogleDateRangeFilter(dateRange)})` : ''}.`);
-  addLog(`Язык и регион передаются прямо в ссылке поиска: hl=${profile.interfaceLang || '—'}, gl=${profile.region || '—'}, lr=${profile.resultLangs || '—'}.`);
+  addLog(`Параметры локализации Google Search: hl=${profile.interfaceLang || '—'}, gl=${profile.region || '—'}.`);
+  const resultLanguageFilter = getGoogleResultLanguageFilter(profile.resultLangs);
+  if (resultLanguageFilter.parameter) {
+    addLog(`Документированный фильтр языков результатов Google (lr): ${resultLanguageFilter.parameter}.`);
+  } else if (resultLanguageFilter.unsupported.length) {
+    addLog(`Параметр lr не передан: Google не публикует значения фильтра для ${resultLanguageFilter.unsupported.join(', ')}. Чтобы не исключить эти языки частичным фильтром, Google автоматически определит язык результатов.`);
+  } else {
+    addLog('Фильтр языка результатов (lr) не задан; Google автоматически определит язык результатов.');
+  }
 
   const twoCaptchaRequestMeta = [];
   const report = {

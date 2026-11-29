@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-29T20:11:57.908Z",
+  "updatedAt": "2026-11-29T20:22:18.878Z",
   "profiles": [
     {
       "id": "argentina",
@@ -497,7 +497,7 @@
     {
       "id": "mexico",
       "name": "Мексика",
-      "interfaceLang": "es",
+      "interfaceLang": "es-419",
       "resultLangs": "es, en",
       "region": "MX",
       "profileGroup": "Латинская Америка",

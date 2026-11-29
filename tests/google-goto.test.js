@@ -18,6 +18,12 @@ function extract(source, startMarker, endMarker, returnName, injected = {}) {
 
 const gotoA = 'https://www.google.com/goto?url=CAESopaque-token-A&gsessionid=abc';
 const gotoB = 'https://www.google.com/goto?url=CAESopaque-token-B&gsessionid=abc';
+const getGoogleResultLanguageFilter = extract(
+  sidepanelSource,
+  'const GOOGLE_RESULT_LANGUAGE_CODES =',
+  'function renderResultLangsUi',
+  'getGoogleResultLanguageFilter'
+);
 
 test('Google /goto links are resolved once per unique token across report results', async () => {
   const calls = [];
@@ -333,6 +339,7 @@ test('report builder marks unresolved result links in both heading and visible U
     {
       URL,
       isGoogleGotoUrl: helpers,
+      getGoogleResultLanguageFilter,
       createReportGoogleGotoResolverScript: createResolverScript,
       normalizeRegionFilterUrl: (value) => { try { const url = new URL(String(value || '')); url.hash = ''; url.hostname = url.hostname.toLowerCase().replace(/^www\./, ''); return url.toString(); } catch (_) { return String(value || '').trim(); } },
       escapeHtml: (value) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')

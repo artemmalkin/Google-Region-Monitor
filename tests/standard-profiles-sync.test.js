@@ -25,6 +25,10 @@ function createContext() {
   const end = sidepanelSource.indexOf('function getProfileByKey', start);
   assert.ok(start >= 0 && end > start, 'profile helper section should exist');
   vm.runInContext(sidepanelSource.slice(start, end), context, { filename: 'sidepanel-profile-helpers.js' });
+  const languageHelpersStart = sidepanelSource.indexOf('const GOOGLE_RESULT_LANGUAGE_CODES =');
+  const languageHelpersEnd = sidepanelSource.indexOf('function renderResultLangsUi', languageHelpersStart);
+  assert.ok(languageHelpersStart >= 0 && languageHelpersEnd > languageHelpersStart, 'Google language helpers should exist');
+  vm.runInContext(sidepanelSource.slice(languageHelpersStart, languageHelpersEnd), context, { filename: 'sidepanel-language-helpers.js' });
   const searchUrlStart = sidepanelSource.indexOf('function parseDateInputValue');
   const searchUrlEnd = sidepanelSource.indexOf('function setDefaultCustomDateRange', searchUrlStart);
   assert.ok(searchUrlStart >= 0 && searchUrlEnd > searchUrlStart, 'Google search date and URL helpers should exist');
@@ -164,7 +168,7 @@ test('manual Check Updates forces standard profile sync', () => {
 
 test('standalone Google query URL applies region, interface/result languages and search period', () => {
   const url = new URL(context.createSearchUrl('energy transition AND solar', {
-    interfaceLang: 'vi', resultLangs: 'vi, en', region: 'VN'
+    interfaceLang: 'vi', resultLangs: 'id, en', region: 'VN'
   }, 'w', 0));
 
   assert.equal(url.origin, 'https://www.google.com');
@@ -172,10 +176,65 @@ test('standalone Google query URL applies region, interface/result languages and
   assert.equal(url.searchParams.get('q'), 'energy transition AND solar');
   assert.equal(url.searchParams.get('gl'), 'VN');
   assert.equal(url.searchParams.get('hl'), 'vi');
-  assert.equal(url.searchParams.get('lr'), 'lang_vi|lang_en');
+  assert.equal(url.searchParams.get('lr'), 'lang_id|lang_en');
   assert.equal(url.searchParams.get('tbs'), 'qdr:w');
   assert.equal(url.searchParams.get('filter'), '0');
   assert.equal(url.searchParams.has('start'), false, 'direct query link must open the first results page only');
+});
+
+test('Google hl includes documented regional interface variants', () => {
+  const match = sidepanelSource.match(/const GOOGLE_LANGUAGE_CODES = \('([^']+)'\)\.split\(' '\);/);
+  assert.ok(match, 'interface language code list should exist');
+  const codes = match[1].split(' ');
+  for (const code of ['es-419', 'fr-CA', 'en-GB', 'pt-BR', 'pt-PT', 'sr-Latn']) assert.ok(codes.includes(code), `${code} should be available for hl`);
+  assert.equal(codes.length, 96, 'the interface list should combine the two Google-published hl tables, including regional variants');
+  const resultCodes = Array.from(vm.runInContext('GOOGLE_RESULT_LANGUAGE_CODES', context));
+  assert.equal(resultCodes.length, 37, 'the lr list is narrower than hl but includes Thai and Vietnamese for Google Search');
+  assert.equal(resultCodes.includes('es-419'), false, 'regional Spanish uses the generic Spanish lr value');
+});
+
+test('Mexico uses Latin-American Spanish for hl and generic Spanish/English lr values', () => {
+  const config = JSON.parse(fs.readFileSync(path.join(root, 'config', 'standard-profiles.json'), 'utf8'));
+  const mexico = config.profiles.find((profile) => profile.id === 'mexico');
+  assert.ok(mexico);
+  assert.equal(mexico.interfaceLang, 'es-419');
+  assert.equal(mexico.region, 'MX');
+  assert.equal(mexico.resultLangs, 'es, en');
+  const url = new URL(context.createSearchUrl('energía nuclear México', mexico, 'all', 0));
+  assert.equal(url.searchParams.get('hl'), 'es-419');
+  assert.equal(url.searchParams.get('gl'), 'MX');
+  assert.equal(url.searchParams.get('lr'), 'lang_es|lang_en');
+});
+
+test('regional interface language tags map to Google base-language lr collections', () => {
+  const url = new URL(context.createSearchUrl('regional language test', {
+    interfaceLang: 'pt-BR', resultLangs: 'pt-BR, en-GB', region: 'BR'
+  }, 'all', 0));
+  assert.equal(url.searchParams.get('hl'), 'pt-BR');
+  assert.equal(url.searchParams.get('lr'), 'lang_pt|lang_en');
+});
+
+test('Google Search lr supports Vietnamese and Thai; Bengali and Malay remain hl-only', () => {
+  const vietnamUrl = new URL(context.createSearchUrl('nuclear energy Vietnam', {
+    interfaceLang: 'ru', resultLangs: 'vi, en', region: 'VN'
+  }, 'all', 0));
+  assert.equal(vietnamUrl.searchParams.get('lr'), 'lang_vi|lang_en');
+
+  const thailandUrl = new URL(context.createSearchUrl('nuclear energy Thailand', {
+    interfaceLang: 'th', resultLangs: 'th, en', region: 'TH'
+  }, 'all', 0));
+  assert.equal(thailandUrl.searchParams.get('lr'), 'lang_th|lang_en');
+  assert.equal(thailandUrl.searchParams.get('hl'), 'th');
+
+  for (const code of ['bn', 'ms']) {
+    const filter = vm.runInContext(`getGoogleResultLanguageFilter('${code}, en')`, context);
+    assert.equal(filter.parameter, '', `${code} must not silently become an English-only filter`);
+    assert.deepEqual(Array.from(filter.unsupported), [code]);
+  }
+  const vietnamOnly = vm.runInContext("getGoogleResultLanguageFilter('vi')", context);
+  assert.equal(vietnamOnly.parameter, 'lang_vi');
+  const thaiOnly = vm.runInContext("getGoogleResultLanguageFilter('th')", context);
+  assert.equal(thaiOnly.parameter, 'lang_th');
 });
 
 test('standalone Google query URL omits period filter for all-time searches', () => {

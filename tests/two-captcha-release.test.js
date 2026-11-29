@@ -20,12 +20,12 @@ function extractFunction(startMarker, endMarker, returnName) {
   return new Function(`${source.slice(start, end)}\nreturn ${returnName};`)();
 }
 
-test('release version and manifest are prepared for v1.9.9', () => {
-  assert.equal(manifest.version, '1.9.9');
-  assert.match(readme, /Chrome extension v1\.9\.9/);
-  assert.match(githubUpdates, /GitHub update instructions — v1\.9\.9/);
-  assert.match(githubUpdates, /## 1\.9\.9 — enforce profile domain exclusions/);
-  assert.match(bundledUpdates, /## 1\.9\.9 — исключение доменов/);
+test('release version and manifest are prepared for v1.10.3', () => {
+  assert.equal(manifest.version, '1.10.3');
+  assert.match(readme, /Chrome extension v1\.10\.3/);
+  assert.match(githubUpdates, /Обновления Google Region Monitor — v1\.10\.3/);
+  assert.match(githubUpdates, /## 1\.10\.3 — восстановлены фильтры результатов/);
+  assert.match(bundledUpdates, /## 1\.10\.3 — восстановлены фильтры результатов/);
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.permissions.includes('clipboardWrite'), false);
   assert.equal(manifest.permissions.includes('webRequest'), true);

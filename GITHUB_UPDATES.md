@@ -1,4 +1,38 @@
-# GitHub update instructions — v1.9.9
+# Обновления Google Region Monitor — v1.10.3
+
+## 1.10.3 — восстановлены фильтры результатов для тайского и вьетнамского языков
+
+- Повторно проверен отдельный перечень кодов фильтра результатов `lr`.
+- Добавлены `lang_th` (тайский) и `lang_vi` (вьетнамский) для обычной выдачи Google Search; соответствующие профили теперь могут ограничивать результаты этими языками.
+- `bn` (бенгальский) и `ms` (малайский) поддерживаются как языки интерфейса `hl`, но не включены в `lr`, поскольку подтверждения их поддержки в фильтре результатов недостаточно.
+- Если среди выбранных языков есть неподтверждённый код, `lr` по-прежнему целиком пропускается, чтобы не исключать часть целевых языков.
+- Добавлены регрессионные проверки передачи `lang_vi`/`lang_th` и пропуска `lr` для `bn`/`ms`.
+
+
+## 1.10.2 — региональные языки Google и корректная передача языковых фильтров
+
+- Список языков интерфейса Google (`hl`) расширен до объединения двух опубликованных Google таблиц; добавлены редкие языки и региональные варианты, включая `es-419`, `fr-CA`, `en-GB`, `pt-BR`, `pt-PT` и `sr-Latn`.
+- Разделены языки интерфейса (`hl`) и фильтра результатов (`lr`); выпадающий список `lr` ограничен кодами, опубликованными Google.
+- Добавлено преобразование региональных интерфейсных тегов в общий код `lr`, когда такой код существует.
+- Если профиль содержит хотя бы один язык без документированного значения `lr` (например, `vi`, `bn`, `ms` или `th`), языковой фильтр целиком опускается. Это предотвращает частичное исключение выбранных языков; исходные настройки профиля сохраняются, а причина показывается в журнале и отчёте.
+- Для Мексики используется `hl=es-419` вместе с `gl=MX` и `lr=lang_es|lang_en`.
+- Обновлён встроенный каталог из актуального пользовательского JSON: 19 профилей, все поисковые группы, запросы и исключения сохранены.
+- Добавлены проверки кодов языков и фактически формируемого параметра `lr`.
+
+## 1.10.1 — fix false CAPTCHA detection in Scrape HTML
+
+- Fixed a false positive: generic Google page scripts (`hasCaptchaSupport=true`, shared `/sorry/index` handlers) are no longer treated as an actual CAPTCHA page.
+- CAPTCHA detection now examines visible body text after removing scripts/styles and checks concrete challenge elements/forms.
+- Validated against a real 2Captcha response: HTTP 200 with an ordinary Google SERP containing seven organic result headings. The previous detector stopped before page 2 and page 3.
+
+## 1.10.0 — page-by-page 2Captcha Scrape mode
+
+- Added a separate **2Captcha Scrape (HTML)** monitoring backend. The existing `google_search` backend remains available for side-by-side comparison.
+- Each selected Google results page is fetched with one `task_type: "scrape"` task using `data_format: "raw"` and `format: "json"`; the extension parses the returned `body` HTML locally.
+- Pagination uses ordinary Google offsets: no `start` for page 1, then `start=10`, `start=20`, and so on. Profile language/region, time filter, and `filter=0` stay in the Google URL.
+- Added extraction of organic result titles, links, and snippets from each HTML page. Successfully fetched empty pages are retained in the report; failed pages are reported as missing.
+- Further tasks stop when Google returns a CAPTCHA/automated-traffic page or target HTTP 403/429.
+- API exchange logging records each Scrape request and raw response while redacting the API key and Authorization header.
 
 ## 1.9.9 — enforce profile domain exclusions after background URL resolution
 
@@ -71,22 +105,6 @@
 - The standalone `scrape` backend is unchanged: it still creates one `task_type: "scrape"` task for each selected Google page.
 - The explicit statistics refresh now loads `getBalance` and `task_history` for both `google_search` and `scrape`. Average cost uses completed `done` records and their `price` for the selected backend; last-report cost is reconciled using the report's saved response IDs.
 - Task history is not requested automatically. The internal `x-debug.price` value is not used for billing calculations.
-
-## 1.10.1 — fix false CAPTCHA detection in Scrape HTML
-
-- Fixed a false positive: generic Google page scripts (`hasCaptchaSupport=true`, shared `/sorry/index` handlers) are no longer treated as an actual CAPTCHA page.
-- CAPTCHA detection now examines visible body text after removing scripts/styles and checks concrete challenge elements/forms.
-- Validated against a real 2Captcha response: HTTP 200 with an ordinary Google SERP containing seven organic result headings. The previous detector stopped before page 2 and page 3.
-
-
-## 1.10.0 — page-by-page 2Captcha Scrape mode
-
-- Added a separate **2Captcha Scrape (HTML)** monitoring backend. The existing `google_search` backend remains available for side-by-side comparison.
-- Each selected Google results page is fetched with one `task_type: "scrape"` task using `data_format: "raw"` and `format: "json"`; the extension parses the returned `body` HTML locally.
-- Pagination uses ordinary Google offsets: no `start` for page 1, then `start=10`, `start=20`, and so on. Profile language/region, time filter, and `filter=0` stay in the Google URL.
-- Added extraction of organic result titles, links, and snippets from each HTML page. Successfully fetched empty pages are retained in the report; failed pages are reported as missing.
-- Further tasks stop when Google returns a CAPTCHA/automated-traffic page or target HTTP 403/429.
-- API exchange logging records each Scrape request and raw response while redacting the API key and Authorization header.
 
 ## 1.9.8 — corrected 2Captcha offset range
 
