@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-29T19:05:29.972Z",
+  "updatedAt": "2026-11-29T19:14:19.092Z",
   "profiles": [
     {
       "id": "argentina",
@@ -8,6 +8,7 @@
       "interfaceLang": "es",
       "resultLangs": "es, en",
       "region": "AR",
+      "excludedDomains": [],
       "profileGroup": "Латинская Америка",
       "queryGroupsRevision": 2,
       "queryGroups": [
@@ -15,7 +16,6 @@
           "id": "rosatom-projects",
           "name": "Росатом и его проекты",
           "queries": [
-            "Rosatom energía nuclear Argentina OR \"rosatom\"",
             "\"rosatom\""
           ]
         },
@@ -42,7 +42,6 @@
         }
       ],
       "queries": [
-        "Rosatom energía nuclear Argentina OR \"rosatom\"",
         "\"rosatom\"",
         "Westinghouse OR EDF OR Framatome OR KHNP OR CNNC energía nuclear Argentina",
         "energía nuclear SMR plantas Argentina",
