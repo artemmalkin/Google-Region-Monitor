@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-29T20:09:37.224Z",
+  "updatedAt": "2026-11-29T20:10:53.599Z",
   "profiles": [
     {
       "id": "argentina",
@@ -155,10 +155,11 @@
       "id": "brazil",
       "name": "Бразилия",
       "interfaceLang": "pt-BR",
-      "resultLangs": "pt, en",
+      "resultLangs": "pt",
       "region": "BR",
+      "excludedDomains": [],
       "profileGroup": "Латинская Америка",
-      "queryGroupsRevision": 4,
+      "queryGroupsRevision": 2,
       "queryGroups": [
         {
           "id": "rosatom-projects",
