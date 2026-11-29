@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-29T20:48:33.206Z",
+  "updatedAt": "2026-11-29T20:51:48.808Z",
   "profiles": [
     {
       "id": "argentina",
@@ -522,8 +522,7 @@
           "id": "energy",
           "name": "Энергетическая сфера",
           "queries": [
-            "energía nuclear SMR plantas México",
-            "plantas"
+            "energía nuclear SMR plantas México"
           ]
         },
         {
@@ -532,14 +531,21 @@
           "queries": [
             "política nuclear opinión pública México"
           ]
+        },
+        {
+          "id": "github-extra",
+          "name": "Дополнительные запросы",
+          "queries": [
+            "energía nuclear noticias"
+          ]
         }
       ],
       "queries": [
         "Rosatom energía nuclear México OR \"rosatom\"",
         "Westinghouse OR EDF OR Framatome OR KHNP OR CNNC energía nuclear México",
         "energía nuclear SMR plantas México",
-        "plantas",
-        "política nuclear opinión pública México"
+        "política nuclear opinión pública México",
+        "energía nuclear noticias"
       ]
     },
     {
