@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-28T22:14:13.768Z",
+  "updatedAt": "2026-11-29T17:31:42.892Z",
   "profiles": [
     {
       "id": "argentina",
@@ -200,7 +200,8 @@
       "region": "VN",
       "excludedDomains": [
         "facebook.com",
-        "instagram.com"
+        "instagram.com",
+        "youtube.com"
       ],
       "profileGroup": "Восточная и Юго-Восточная Азия",
       "queryGroupsRevision": 2,
