@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-29T20:08:32.471Z",
+  "updatedAt": "2026-11-29T20:09:37.224Z",
   "profiles": [
     {
       "id": "argentina",
@@ -101,8 +101,9 @@
       "id": "bolivia",
       "name": "Боливия",
       "interfaceLang": "es",
-      "resultLangs": "es, en",
+      "resultLangs": "es",
       "region": "BO",
+      "excludedDomains": [],
       "profileGroup": "Латинская Америка",
       "queryGroupsRevision": 2,
       "queryGroups": [
