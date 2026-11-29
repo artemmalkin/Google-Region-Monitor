@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-29T20:22:18.878Z",
+  "updatedAt": "2026-11-29T20:41:57.032Z",
   "profiles": [
     {
       "id": "argentina",
@@ -498,10 +498,11 @@
       "id": "mexico",
       "name": "Мексика",
       "interfaceLang": "es-419",
-      "resultLangs": "es, en",
+      "resultLangs": "es",
       "region": "MX",
+      "excludedDomains": [],
       "profileGroup": "Латинская Америка",
-      "queryGroupsRevision": 4,
+      "queryGroupsRevision": 2,
       "queryGroups": [
         {
           "id": "rosatom-projects",
