@@ -1,14 +1,17 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-29T19:14:19.092Z",
+  "updatedAt": "2026-11-29T20:04:30.397Z",
   "profiles": [
     {
       "id": "argentina",
       "name": "Аргентина",
       "interfaceLang": "es",
-      "resultLangs": "es, en",
+      "resultLangs": "es",
       "region": "AR",
-      "excludedDomains": [],
+      "excludedDomains": [
+        ".tr",
+        "timesofindia.indiatimes.com"
+      ],
       "profileGroup": "Латинская Америка",
       "queryGroupsRevision": 2,
       "queryGroups": [
