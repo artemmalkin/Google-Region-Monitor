@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-29T20:04:30.397Z",
+  "updatedAt": "2026-11-29T20:08:32.471Z",
   "profiles": [
     {
       "id": "argentina",
@@ -10,7 +10,8 @@
       "region": "AR",
       "excludedDomains": [
         ".tr",
-        "timesofindia.indiatimes.com"
+        "timesofindia.indiatimes.com",
+        ".ru"
       ],
       "profileGroup": "Латинская Америка",
       "queryGroupsRevision": 2,
