@@ -159,7 +159,7 @@ test('Google /goto redirect capture is scoped to the Google endpoint', () => {
 test('downloaded reports retry unresolved Google /goto links and replace every matching anchor', () => {
   const scriptFactory = extract(
     sidepanelSource,
-    'function createReportGoogleGotoResolverScript(initialResolved = 0, totalTokens = 0, excludedDomains = []) {',
+    'function createReportGoogleGotoResolverScript(initialResolved = 0, totalTokens = 0, excludedDomains = [], allowedDomains = []) {',
     'function createReportHtml(report) {',
     'createReportGoogleGotoResolverScript',
     { chrome: { runtime: { id: 'test-extension-id' } } }
@@ -177,13 +177,14 @@ test('downloaded reports retry unresolved Google /goto links and replace every m
   assert.doesNotMatch(script, /attempt < 2/);
   assert.doesNotMatch(script, /Retry once/);
   assert.doesNotMatch(script, /PLACEHOLDER/);
+  assert.match(script, /const allowedDomains = \[\]/);
 });
 
 
 test('report keeps retrying unresolved Google /goto links with capped exponential backoff and request spacing', async () => {
   const scriptFactory = extract(
     sidepanelSource,
-    'function createReportGoogleGotoResolverScript(initialResolved = 0, totalTokens = 0, excludedDomains = []) {',
+    'function createReportGoogleGotoResolverScript(initialResolved = 0, totalTokens = 0, excludedDomains = [], allowedDomains = []) {',
     'function createReportHtml(report) {',
     'createReportGoogleGotoResolverScript',
     { chrome: { runtime: { id: 'test-extension-id' } } }
@@ -248,7 +249,7 @@ test('report keeps retrying unresolved Google /goto links with capped exponentia
 test('report retry backoff never exceeds 60 seconds after repeated failures', async () => {
   const scriptFactory = extract(
     sidepanelSource,
-    'function createReportGoogleGotoResolverScript(initialResolved = 0, totalTokens = 0, excludedDomains = []) {',
+    'function createReportGoogleGotoResolverScript(initialResolved = 0, totalTokens = 0, excludedDomains = [], allowedDomains = []) {',
     'function createReportHtml(report) {',
     'createReportGoogleGotoResolverScript',
     { chrome: { runtime: { id: 'test-extension-id' } } }
@@ -326,7 +327,7 @@ test('report builder marks unresolved result links in both heading and visible U
   );
   const createResolverScript = extract(
     sidepanelSource,
-    'function createReportGoogleGotoResolverScript(initialResolved = 0, totalTokens = 0, excludedDomains = []) {',
+    'function createReportGoogleGotoResolverScript(initialResolved = 0, totalTokens = 0, excludedDomains = [], allowedDomains = []) {',
     'function createReportHtml(report) {',
     'createReportGoogleGotoResolverScript',
     { chrome: { runtime: { id: 'test-extension-id' } } }
@@ -393,7 +394,7 @@ test('empty Google pages are omitted from the report body but retained in page s
   );
   const createResolverScript = extract(
     sidepanelSource,
-    'function createReportGoogleGotoResolverScript(initialResolved = 0, totalTokens = 0, excludedDomains = []) {',
+    'function createReportGoogleGotoResolverScript(initialResolved = 0, totalTokens = 0, excludedDomains = [], allowedDomains = []) {',
     'function getReportPageNumber(page, pageIndex = 0) {',
     'createReportGoogleGotoResolverScript',
     { chrome: { runtime: { id: 'test-extension-id' } } }
@@ -491,7 +492,7 @@ test('external Google /goto resolution is restricted to local HTML report sender
 test('report resolver updates duplicate title and URL links in the open document', async () => {
   const scriptFactory = extract(
     sidepanelSource,
-    'function createReportGoogleGotoResolverScript(initialResolved = 0, totalTokens = 0, excludedDomains = []) {',
+    'function createReportGoogleGotoResolverScript(initialResolved = 0, totalTokens = 0, excludedDomains = [], allowedDomains = []) {',
     'function createReportHtml(report) {',
     'createReportGoogleGotoResolverScript',
     { chrome: { runtime: { id: 'test-extension-id' } } }
@@ -552,7 +553,7 @@ test('report resolver updates duplicate title and URL links in the open document
 test('report removes asynchronously resolved excluded domains and refreshes saved report statistics', async () => {
   const scriptFactory = extract(
     sidepanelSource,
-    'function createReportGoogleGotoResolverScript(initialResolved = 0, totalTokens = 0, excludedDomains = []) {',
+    'function createReportGoogleGotoResolverScript(initialResolved = 0, totalTokens = 0, excludedDomains = [], allowedDomains = []) {',
     'function createReportHtml(report) {',
     'createReportGoogleGotoResolverScript',
     { chrome: { runtime: { id: 'test-extension-id' } } }
@@ -634,10 +635,79 @@ test('report removes asynchronously resolved excluded domains and refreshes save
   assert.match(summary.textContent, /удалено по фильтру доменов 2/);
 });
 
+test('report removes asynchronously resolved destinations outside the allowed domain list', async () => {
+  const scriptFactory = extract(
+    sidepanelSource,
+    'function createReportGoogleGotoResolverScript(initialResolved = 0, totalTokens = 0, excludedDomains = [], allowedDomains = []) {',
+    'function createReportHtml(report) {',
+    'createReportGoogleGotoResolverScript',
+    { chrome: { runtime: { id: 'test-extension-id' } } }
+  );
+  const script = scriptFactory(0, 1, [], ['.ar']).replace(/^<script>|<\/script>$/g, '');
+  const attrs = { 'data-report-result-card': 'true' };
+  const card = {
+    removed: false,
+    getAttribute: (name) => attrs[name] ?? null,
+    remove: () => { card.removed = true; }
+  };
+  const linkAttrs = { 'data-google-goto-source': gotoA, 'data-google-goto-display': 'true' };
+  const link = {
+    href: gotoA,
+    textContent: gotoA,
+    getAttribute: (name) => linkAttrs[name] ?? null,
+    removeAttribute: (name) => { delete linkAttrs[name]; },
+    closest: () => card
+  };
+  const summary = { textContent: '' };
+  const domainStats = {
+    textContent: '',
+    getAttribute: (name) => ({
+      'data-excluded-domains': '0',
+      'data-allowed-domains': '1',
+      'data-excluded-unique-links': '0',
+      'data-excluded-result-entries': '0',
+      'data-filtered-unique-links': '0',
+      'data-filtered-result-entries': '0'
+    })[name] ?? null
+  };
+  const resultsSummary = { textContent: '' };
+  const document = {
+    getElementById: (id) => ({
+      'google-goto-summary': summary,
+      'domain-filter-stats': domainStats,
+      'report-results-summary': resultsSummary
+    })[id] || null,
+    querySelector: () => null,
+    querySelectorAll: (selector) => {
+      if (selector === '[data-google-goto-source]') return link.getAttribute('data-google-goto-source') ? [link] : [];
+      if (selector === 'article.result[data-report-result-card="true"]') return card.removed ? [] : [card];
+      if (selector === 'a[data-report-result-link="true"]') return [];
+      return [];
+    }
+  };
+  const mockChrome = {
+    runtime: {
+      lastError: undefined,
+      sendMessage: (_extensionId, message, callback) => {
+        assert.equal(message.url, gotoA);
+        callback({ ok: true, url: 'https://publisher.com/story' });
+      }
+    }
+  };
+  const windowStub = { location: { protocol: 'file:', href: 'file:///tmp/report.html', pathname: '/tmp/report.html' } };
+  const execute = new Function('document', 'chrome', 'URL', 'setTimeout', 'clearTimeout', 'window', script);
+  execute(document, mockChrome, URL, setTimeout, clearTimeout, windowStub);
+  await new Promise((resolve) => setImmediate(resolve));
+
+  assert.equal(card.removed, true);
+  assert.match(domainStats.textContent, /разрешённых доменов: 1/);
+  assert.match(domainStats.textContent, /исключено уникальных ссылок: 1/);
+});
+
 test('exported report resolver has no file picker or manual autosave workflow', () => {
   const scriptFactory = extract(
     sidepanelSource,
-    'function createReportGoogleGotoResolverScript(initialResolved = 0, totalTokens = 0, excludedDomains = []) {',
+    'function createReportGoogleGotoResolverScript(initialResolved = 0, totalTokens = 0, excludedDomains = [], allowedDomains = []) {',
     'function getReportPageNumber(page, pageIndex = 0) {',
     'createReportGoogleGotoResolverScript',
     { chrome: { runtime: { id: 'test-extension-id' } } }

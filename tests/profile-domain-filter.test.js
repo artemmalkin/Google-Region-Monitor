@@ -21,6 +21,14 @@ const normalizeExcludedDomains = extract(
   { URL }
 );
 
+const profileValues = extract(
+  sidepanelSource,
+  'function profileValues(profile) {',
+  'function sameProfileValues(a, b) {',
+  'profileValues',
+  { normalizeExcludedDomains, normalizeProfileQueryGroups: (profile) => profile.queryGroups || [] }
+);
+
 const domainFilter = extract(
   sidepanelSource,
   'function getReportResultHostnames(result) {',
@@ -43,6 +51,17 @@ test('excluded domains normalize URLs, wildcard prefixes and duplicate entries',
   assert.deepEqual(normalizeExcludedDomains(['FACEBOOK.COM', 'facebook.com', 'https://m.facebook.com/path']), [
     'facebook.com', 'm.facebook.com'
   ]);
+  assert.deepEqual(normalizeExcludedDomains('.AR, .com\nhttps://www.example.org/news'), [
+    '.ar', '.com', 'example.org'
+  ]);
+});
+
+test('allowed domains are included in normalized profile values for import and export', () => {
+  const values = profileValues({
+    name: 'Argentina',
+    allowedDomains: '.AR, .com\nhttps://news.publisher.org/category'
+  });
+  assert.deepEqual(values.allowedDomains, ['.ar', '.com', 'news.publisher.org']);
 });
 
 test('profile-domain filter removes exact domains and subdomains only', () => {
@@ -122,4 +141,59 @@ test('TLD suffix rules exclude every matching zone but not lookalike endings', (
   assert.equal(stats.excludedDomains, 2);
   assert.equal(stats.excludedResultEntries, 3);
   assert.deepEqual(report.queries[0].pages[0].results.map((result) => result.title), ['Not RU', 'Other']);
+});
+
+test('allowed domain rules keep only matching domains and suffixes', () => {
+  const report = { queries: [{ pages: [{ results: [
+    { title: 'Argentina', url: 'https://news.publisher.ar/story' },
+    { title: 'Com', url: 'https://example.com/story' },
+    { title: 'Exact', url: 'https://publisher.net/story' },
+    { title: 'Subdomain', url: 'https://news.publisher.net/story' },
+    { title: 'Other zone', url: 'https://publisher.org/story' },
+    { title: 'Lookalike', url: 'https://publisher.com.evil.example/story' }
+  ] }] }] };
+
+  const stats = domainFilter.filterReportResultsByExcludedDomains(report, {
+    allowedDomains: ['.ar', '.com', 'publisher.net']
+  });
+  assert.equal(stats.status, 'completed');
+  assert.equal(stats.allowedDomains, 3);
+  assert.equal(stats.excludedDomains, 0);
+  assert.equal(stats.excludedUniqueLinks, 2);
+  assert.deepEqual(report.queries[0].pages[0].results.map((result) => result.title), [
+    'Argentina', 'Com', 'Exact', 'Subdomain'
+  ]);
+});
+
+test('excluded domains take precedence and unknown destinations fail the allow list', () => {
+  const report = { queries: [{ pages: [{ results: [
+    { title: 'Allowed', url: 'https://publisher.ar/story' },
+    { title: 'Explicitly excluded', url: 'https://blocked.publisher.ar/story' },
+    { title: 'Not allowed', url: 'https://publisher.org/story' },
+    { title: 'Unknown', url: 'https://www.google.com/goto?opaque=1' }
+  ] }] }] };
+
+  const stats = domainFilter.filterReportResultsByExcludedDomains(report, {
+    allowedDomains: ['.ar', '.com'], excludedDomains: ['blocked.publisher.ar']
+  });
+  assert.equal(stats.allowedDomains, 2);
+  assert.equal(stats.excludedDomains, 1);
+  assert.equal(stats.excludedResultEntries, 3);
+  assert.deepEqual(report.queries[0].pages[0].results.map((result) => result.title), ['Allowed']);
+});
+
+test('allowed-domain filtering also applies to ChatGPT-hidden results', () => {
+  const hidden = [
+    { query: 'example query', pageIndex: 1, result: { title: 'Allowed hidden', url: 'https://publisher.ar/article' }, reason: 'outside region' },
+    { query: 'example query', pageIndex: 1, result: { title: 'Other hidden', url: 'https://publisher.com/article' }, reason: 'outside region' }
+  ];
+  const report = {
+    queries: [{ pages: [{ results: [{ title: 'Visible', url: 'https://publisher.ar/visible' }] }] }],
+    mediaFilterHiddenResults: hidden,
+    mediaFilter: { hiddenResults: hidden }
+  };
+  const stats = domainFilter.filterReportResultsByExcludedDomains(report, { allowedDomains: ['.ar'] });
+  assert.equal(stats.excludedResultEntries, 1);
+  assert.deepEqual(report.mediaFilterHiddenResults.map((item) => item.result.title), ['Allowed hidden']);
+  assert.deepEqual(report.mediaFilter.hiddenResults.map((item) => item.result.title), ['Allowed hidden']);
 });

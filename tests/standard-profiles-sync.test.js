@@ -45,10 +45,12 @@ const context = createContext();
  test('remote profile normalization keeps queryGroupsRevision', () => {
   const normalized = vm.runInContext(`normalizeRemoteProfile({
     id: 'argentina', name: 'Аргентина', queryGroupsRevision: 2,
+    allowedDomains: ['.ar', '.com'],
     queryGroups: [{ id: 'main', name: 'Основные запросы', queries: ['новый запрос'] }]
   }, 0)`, context);
 
   assert.equal(normalized.queryGroupsRevision, 2);
+  assert.deepEqual(Array.from(normalized.allowedDomains), ['.ar', '.com']);
 });
 
 test('revisioned GitHub query groups remain authoritative over bundled defaults', () => {
@@ -122,12 +124,13 @@ test('forced GitHub sync persists the revision marker in the local profile cache
 
 test('GitHub profile serialization writes the current query-group revision', () => {
   const entry = vm.runInContext(`profileToConfigEntry({
-    id: 'argentina', name: 'Аргентина', interfaceLang: 'es', resultLangs: 'es', region: 'AR', excludedDomains: ['facebook.com'],
+    id: 'argentina', name: 'Аргентина', interfaceLang: 'es', resultLangs: 'es', region: 'AR', excludedDomains: ['facebook.com'], allowedDomains: ['.ar', '.com'],
     queryGroups: [{ id: 'main', name: 'Основные запросы', queries: ['проверочный запрос'] }]
   }, 'argentina')`, context);
 
   assert.equal(entry.queryGroupsRevision, 2);
   assert.deepEqual(Array.from(entry.excludedDomains), ['facebook.com']);
+  assert.deepEqual(Array.from(entry.allowedDomains), ['.ar', '.com']);
   assert.deepEqual(Array.from(entry.queries), ['проверочный запрос']);
 });
 

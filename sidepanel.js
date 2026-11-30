@@ -74,7 +74,7 @@ function applyStandardProfileOverrides(items, overrides = {}) {
 }
 function profileFunctionalValues(profile) {
   const values = profileValues(profile);
-  return { interfaceLang: values.interfaceLang, resultLangs: values.resultLangs, region: values.region, excludedDomains: values.excludedDomains, queryGroups: values.queryGroups };
+  return { interfaceLang: values.interfaceLang, resultLangs: values.resultLangs, region: values.region, excludedDomains: values.excludedDomains, allowedDomains: values.allowedDomains, queryGroups: values.queryGroups };
 }
 function sameFunctionalProfileValues(a, b) { return JSON.stringify(profileFunctionalValues(a)) === JSON.stringify(profileFunctionalValues(b)); }
 async function loadBundledStandardProfiles() {
@@ -218,6 +218,7 @@ function profileValues(profile) {
     resultLangs: String(Array.isArray(profile.resultLangs) ? profile.resultLangs.join(', ') : profile.resultLangs || '').trim(),
     region: String(profile.region || '').trim().toUpperCase(),
     excludedDomains: normalizeExcludedDomains(profile.excludedDomains),
+    allowedDomains: normalizeExcludedDomains(profile.allowedDomains),
     queryGroups,
     queries: queryGroups.flatMap((group) => group.queries)
   };
@@ -503,6 +504,7 @@ function loadProfileIntoForm() {
   $('profile-name').value = values.name;
   $('profile-group').value = values.profileGroup;
   $('excluded-domains').value = values.excludedDomains.join('\n');
+  $('allowed-domains').value = values.allowedDomains.join('\n');
   populateLocaleControls(values);
   renderQueryGroupsEditor(values.queryGroups);
   $('save-status').textContent = '';
@@ -520,6 +522,7 @@ function readProfileFromForm() {
     resultLangs: $('results-langs').value.trim(),
     region: $('search-region').value.trim().toUpperCase(),
     excludedDomains: normalizeExcludedDomains($('excluded-domains').value),
+    allowedDomains: normalizeExcludedDomains($('allowed-domains').value),
     queryGroups,
     queries: queryGroups.flatMap((group) => group.queries)
   };
@@ -1225,9 +1228,10 @@ async function resolveGoogleGotoLinksInReport(report) {
   };
 }
 
-function createReportGoogleGotoResolverScript(initialResolved = 0, totalTokens = 0, excludedDomains = []) {
+function createReportGoogleGotoResolverScript(initialResolved = 0, totalTokens = 0, excludedDomains = [], allowedDomains = []) {
   const extensionId = JSON.stringify(chrome.runtime.id || '');
   const excludedDomainsJson = JSON.stringify(Array.isArray(excludedDomains) ? excludedDomains : []);
+  const allowedDomainsJson = JSON.stringify(Array.isArray(allowedDomains) ? allowedDomains : []);
   return `<script>
 (() => {
   const summary = document.getElementById('google-goto-summary');
@@ -1237,6 +1241,7 @@ function createReportGoogleGotoResolverScript(initialResolved = 0, totalTokens =
   const hiddenResultsSection = document.getElementById('hidden-results-section');
   const links = Array.from(document.querySelectorAll('[data-google-goto-source]'));
   const excludedDomains = EXCLUDED_DOMAINS_PLACEHOLDER;
+  const allowedDomains = ALLOWED_DOMAINS_PLACEHOLDER;
   if (!links.length) return;
 
   const linksBySource = new Map();
@@ -1275,7 +1280,10 @@ function createReportGoogleGotoResolverScript(initialResolved = 0, totalTokens =
   }]));
   let dynamicallyExcludedUniqueLinks = 0;
   let dynamicallyExcludedResultEntries = 0;
+  let dynamicallyFilteredUniqueLinks = 0;
+  let dynamicallyFilteredResultEntries = 0;
   const dynamicallyExcludedKeys = new Set();
+  const dynamicallyFilteredKeys = new Set();
 
   const queryAll = (selector) => Array.from(document.querySelectorAll(selector) || []);
   const normalizeUniqueUrl = (value) => {
@@ -1298,6 +1306,11 @@ function createReportGoogleGotoResolverScript(initialResolved = 0, totalTokens =
   const isExcludedDestination = (value) => {
     const hostname = getDestinationHostname(value);
     return Boolean(hostname) && excludedDomains.some((domain) => domain.startsWith('.') ? hostname.endsWith(domain) : (hostname === domain || hostname.endsWith('.' + domain)));
+  };
+  const isAllowedDestination = (value) => {
+    if (!allowedDomains.length) return true;
+    const hostname = getDestinationHostname(value);
+    return Boolean(hostname) && allowedDomains.some((domain) => domain.startsWith('.') ? hostname.endsWith(domain) : (hostname === domain || hostname.endsWith('.' + domain)));
   };
   const pruneEmptyReportSections = () => {
     for (const page of queryAll('section.page')) {
@@ -1329,11 +1342,14 @@ function createReportGoogleGotoResolverScript(initialResolved = 0, totalTokens =
   const updateDomainFilterStatistics = () => {
     if (!domainSummary) return;
     const domainsCount = Number(domainSummary.getAttribute('data-excluded-domains') || 0);
-    const uniqueCount = Number(domainSummary.getAttribute('data-excluded-unique-links') || 0) + dynamicallyExcludedUniqueLinks;
-    const entryCount = Number(domainSummary.getAttribute('data-excluded-result-entries') || 0) + dynamicallyExcludedResultEntries;
-    domainSummary.textContent = 'применено доменов: ' + domainsCount
+    const allowedCount = Number(domainSummary.getAttribute('data-allowed-domains') || 0);
+    const uniqueCount = Number(domainSummary.getAttribute('data-excluded-unique-links') || 0) + dynamicallyExcludedUniqueLinks
+      + Number(domainSummary.getAttribute('data-filtered-unique-links') || 0) + dynamicallyFilteredUniqueLinks;
+    const entryCount = Number(domainSummary.getAttribute('data-excluded-result-entries') || 0) + dynamicallyExcludedResultEntries
+      + Number(domainSummary.getAttribute('data-filtered-result-entries') || 0) + dynamicallyFilteredResultEntries;
+    domainSummary.textContent = 'разрешённых доменов: ' + allowedCount + '; исключающих доменов: ' + domainsCount
       + '; исключено уникальных ссылок: ' + uniqueCount
-      + ' (удалено вхождений: ' + entryCount + '). Адреса исключённых ссылок не сохраняются в отчёте.';
+      + ' (удалено вхождений: ' + entryCount + '). Адреса отфильтрованных ссылок не сохраняются в отчёте.';
   };
   const updateSummary = () => {
     if (!summary) return;
@@ -1341,7 +1357,7 @@ function createReportGoogleGotoResolverScript(initialResolved = 0, totalTokens =
     const parts = ['Ссылки Google /goto: разрешено ' + (initialResolved + resolved) + ' из ' + total];
     if (pendingCount) parts.push('в очереди фоновой проверки осталось ' + pendingCount);
     if (failedAttempts) parts.push('неудачных попыток ' + failedAttempts + '; повторные проверки продолжаются с паузой до 60 секунд на ссылку');
-    if (dynamicallyExcludedResultEntries) parts.push('удалено по фильтру доменов ' + dynamicallyExcludedResultEntries);
+    if (dynamicallyExcludedResultEntries + dynamicallyFilteredResultEntries) parts.push('удалено по фильтру доменов ' + (dynamicallyExcludedResultEntries + dynamicallyFilteredResultEntries));
     summary.textContent = parts.join('; ') + '.';
   };
   updateSummary();
@@ -1409,15 +1425,19 @@ function createReportGoogleGotoResolverScript(initialResolved = 0, totalTokens =
       if (destination) {
         retryStates.delete(selectedSource);
         const matchingCards = resultCardsBySource.get(selectedSource) || new Set();
-        if (isExcludedDestination(destination) && matchingCards.size) {
+        if ((isExcludedDestination(destination) || !isAllowedDestination(destination)) && matchingCards.size) {
+          const isExcluded = isExcludedDestination(destination);
           for (const card of matchingCards) {
             card.remove?.();
-            dynamicallyExcludedResultEntries++;
+            if (isExcluded) dynamicallyExcludedResultEntries++;
+            else dynamicallyFilteredResultEntries++;
           }
           const excludedKey = normalizeUniqueUrl(destination);
-          if (excludedKey && !dynamicallyExcludedKeys.has(excludedKey)) {
-            dynamicallyExcludedKeys.add(excludedKey);
-            dynamicallyExcludedUniqueLinks++;
+          const trackedKeys = isExcluded ? dynamicallyExcludedKeys : dynamicallyFilteredKeys;
+          if (excludedKey && !trackedKeys.has(excludedKey)) {
+            trackedKeys.add(excludedKey);
+            if (isExcluded) dynamicallyExcludedUniqueLinks++;
+            else dynamicallyFilteredUniqueLinks++;
           }
           updateReportStatistics();
           updateDomainFilterStatistics();
@@ -1453,7 +1473,8 @@ function createReportGoogleGotoResolverScript(initialResolved = 0, totalTokens =
 </script>`.replace('EXTENSION_ID_PLACEHOLDER', extensionId)
     .replace('INITIAL_RESOLVED_PLACEHOLDER', String(Math.max(0, Number(initialResolved) || 0)))
     .replace('TOTAL_TOKENS_PLACEHOLDER', String(Math.max(0, Number(totalTokens) || 0)))
-    .replace('EXCLUDED_DOMAINS_PLACEHOLDER', excludedDomainsJson);
+    .replace('EXCLUDED_DOMAINS_PLACEHOLDER', excludedDomainsJson)
+    .replace('ALLOWED_DOMAINS_PLACEHOLDER', allowedDomainsJson);
 }
 
 function getReportPageNumber(page, pageIndex = 0) {
@@ -1510,7 +1531,7 @@ function createReportHtml(report) {
         : `<p class="filter-summary"><b>Проверка региональности СМИ:</b> пропущена — ссылок для проверки нет.</p>`;
   const domainFilter = report.domainFilter || { status: 'disabled', excludedDomains: 0, excludedUniqueLinks: 0, excludedResultEntries: 0 };
   const domainFilterSummary = domainFilter.status === 'completed'
-    ? `<p id="domain-filter-summary" class="filter-summary"><b>Фильтр доменов профиля:</b> <span id="domain-filter-stats" data-excluded-domains="${Number(domainFilter.excludedDomains || 0)}" data-excluded-unique-links="${Number(domainFilter.excludedUniqueLinks || 0)}" data-excluded-result-entries="${Number(domainFilter.excludedResultEntries || 0)}">применено доменов: ${Number(domainFilter.excludedDomains || 0)}; исключено уникальных ссылок: ${Number(domainFilter.excludedUniqueLinks || 0)} (удалено вхождений: ${Number(domainFilter.excludedResultEntries || 0)}). Адреса исключённых ссылок не сохраняются в отчёте.</span></p>`
+    ? `<p id="domain-filter-summary" class="filter-summary"><b>Фильтр доменов профиля:</b> <span id="domain-filter-stats" data-excluded-domains="${Number(domainFilter.excludedDomains || 0)}" data-allowed-domains="${Number(domainFilter.allowedDomains || 0)}" data-excluded-unique-links="${Number(domainFilter.excludedUniqueLinks || 0)}" data-excluded-result-entries="${Number(domainFilter.excludedResultEntries || 0)}" data-filtered-unique-links="0" data-filtered-result-entries="0">разрешённых доменов: ${Number(domainFilter.allowedDomains || 0)}; исключающих доменов: ${Number(domainFilter.excludedDomains || 0)}; исключено уникальных ссылок: ${Number(domainFilter.excludedUniqueLinks || 0)} (удалено вхождений: ${Number(domainFilter.excludedResultEntries || 0)}). Адреса отфильтрованных ссылок не сохраняются в отчёте.</span></p>`
     : '';
   const gotoResolution = report.googleGotoResolution || { total: 0, resolved: 0, unresolved: 0, fromJson: 0, fromHtml: 0, fromRedirect: 0, domainHints: 0 };
   const gotoSummary = gotoResolution.total || gotoResolution.fromJson || gotoResolution.fromHtml
@@ -1568,7 +1589,8 @@ function createReportHtml(report) {
     : `<br><b>Тип запуска:</b> Запросы из выбранного профиля`;
   const reportId = String(report.reportId || `grm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
   const excludedDomainsMetadata = escapeHtml(JSON.stringify(domainFilter.excludedDomainList || []));
-  const periodMetadata = `<meta name="google-region-monitor:period-type" content="${escapeHtml(periodSelection.type || 'relative')}"><meta name="google-region-monitor:period-value" content="${escapeHtml(periodSelection.value || '')}"><meta name="google-region-monitor:period-start" content="${escapeHtml(periodSelection.startDate || '')}"><meta name="google-region-monitor:period-end" content="${escapeHtml(periodSelection.endDate || '')}"><meta name="google-region-monitor:report-id" content="${escapeHtml(reportId)}"><meta name="google-region-monitor:goto-resolved" content="${Number(gotoResolution.resolved || 0)}"><meta name="google-region-monitor:goto-total" content="${Number(gotoResolution.total || 0)}"><meta name="google-region-monitor:excluded-domains" content="${excludedDomainsMetadata}">`;
+  const allowedDomainsMetadata = escapeHtml(JSON.stringify(domainFilter.allowedDomainList || []));
+  const periodMetadata = `<meta name="google-region-monitor:period-type" content="${escapeHtml(periodSelection.type || 'relative')}"><meta name="google-region-monitor:period-value" content="${escapeHtml(periodSelection.value || '')}"><meta name="google-region-monitor:period-start" content="${escapeHtml(periodSelection.startDate || '')}"><meta name="google-region-monitor:period-end" content="${escapeHtml(periodSelection.endDate || '')}"><meta name="google-region-monitor:report-id" content="${escapeHtml(reportId)}"><meta name="google-region-monitor:goto-resolved" content="${Number(gotoResolution.resolved || 0)}"><meta name="google-region-monitor:goto-total" content="${Number(gotoResolution.total || 0)}"><meta name="google-region-monitor:excluded-domains" content="${excludedDomainsMetadata}"><meta name="google-region-monitor:allowed-domains" content="${allowedDomainsMetadata}">`;
   return `<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${periodMetadata}<title>Google Search Report — ${escapeHtml(report.profile.name)}</title>
 <style>
@@ -1577,7 +1599,7 @@ function createReportHtml(report) {
 <header><h1>Отчёт мониторинга Google</h1><p><b>Профиль:</b> ${escapeHtml(report.profile.name)}${queryModeSummary}<br><b>Язык интерфейса Google (hl):</b> ${escapeHtml(report.profile.interfaceLang || 'не задан')}<br><b>Языки результатов в профиле:</b> ${escapeHtml(report.profile.resultLangs || 'не заданы')}<br><b>Фактический фильтр результатов (lr):</b> ${resultLanguageFilterSummary}<br><b>Регион (gl):</b> ${escapeHtml(report.profile.region || 'по умолчанию')}<br><b>Передача настроек:</b> язык интерфейса и регион передаются в ссылке поиска; фильтр lr добавляется только для документированных Google языковых кодов<br><b>Похожие результаты:</b> ${report.searchBackend === '2captcha' ? 'параметр filter=0 не используется в Google Search API' : report.searchBackend === '2captcha-scrape' ? 'параметр filter=0 передаётся в URL Google' : 'запрошено включение (filter=0)'}<br><b>Период:</b> ${escapeHtml(report.periodLabel)}<br><b>Источник выдачи:</b> ${report.searchBackend === '2captcha' ? '2Captcha Google Search API' : report.searchBackend === '2captcha-scrape' ? '2Captcha Scrape (HTML постранично)' : 'Браузер пользователя'}<br><b>Минимальный интервал Google:</b> ${report.searchBackend.startsWith('2captcha') ? `не применяется; максимум ${Number(report.twoCaptchaMaxConcurrentTasks || 1)} одновременных заданий` : `${Number(report.googleSearchMinIntervalSeconds ?? 2)} сек.`}<br><b>Создан:</b> ${escapeHtml(report.createdAt)}<br><b>Выбрано запросов:</b> ${report.selectedQueryCount || report.queries.length}<br><b>Запросов начато:</b> ${Number(report.startedQueryCount ?? report.queries.length)}<br><b>Статус:</b> ${report.stoppedByUser ? 'Остановлен пользователем; включены уже собранные результаты' : report.googleBlocked ? 'Google ограничил запросы; сохранены ранее собранные результаты' : 'Завершён'}</p>${resultsSummary}${pageStatsSummary}${pageStatsDetails}${domainFilterSummary}${filterSummary}${gotoSummary}</header>
 ${rows}
 ${hiddenSection}
-<footer>Отчёт создан расширением Google Region Monitor. Ссылки на результаты открываются в новых вкладках.</footer>${createReportGoogleGotoResolverScript(gotoResolution.resolved, gotoResolution.total, domainFilter.excludedDomainList || [])}</body></html>`;
+<footer>Отчёт создан расширением Google Region Monitor. Ссылки на результаты открываются в новых вкладках.</footer>${createReportGoogleGotoResolverScript(gotoResolution.resolved, gotoResolution.total, domainFilter.excludedDomainList || [], domainFilter.allowedDomainList || [])}</body></html>`;
 }
 
 function sleep(ms) { return new Promise((resolve) => setTimeout(resolve, ms)); }
@@ -1653,6 +1675,10 @@ function getReportResultHostnames(result) {
     try {
       const url = new URL(String(value || ''));
       if (!['http:', 'https:'].includes(url.protocol)) continue;
+      // A Google redirect URL is not the publisher's domain. It must not be
+      // allowed merely because its own hostname happens to match a TLD rule.
+      if (/^(?:www\.)?google\.[a-z.]+$/i.test(url.hostname)
+        && /^\/(?:goto|url|aclk)(?:\/|\?|$)/i.test(url.pathname)) continue;
       const hostname = url.hostname.toLowerCase().replace(/^www\./, '').replace(/\.$/, '');
       if (hostname && !hostnames.includes(hostname)) hostnames.push(hostname);
     } catch (_) { /* An unresolved/non-URL result cannot be matched by hostname. */ }
@@ -1662,19 +1688,32 @@ function getReportResultHostnames(result) {
 
 function filterReportResultsByExcludedDomains(report, profile) {
   const excludedDomains = normalizeExcludedDomains(profile?.excludedDomains);
-  if (!excludedDomains.length) {
-    return { status: 'disabled', excludedDomains: 0, excludedUniqueLinks: 0, excludedResultEntries: 0, excludedDomainList: [] };
+  const allowedDomains = normalizeExcludedDomains(profile?.allowedDomains);
+  if (!excludedDomains.length && !allowedDomains.length) {
+    return {
+      status: 'disabled', excludedDomains: 0, allowedDomains: 0,
+      excludedUniqueLinks: 0, excludedResultEntries: 0,
+      excludedDomainList: [], allowedDomainList: []
+    };
   }
   const excludedUniqueKeys = new Set();
   let excludedResultEntries = 0;
-  const isExcludedResult = (result) => getReportResultHostnames(result).some((hostname) => excludedDomains.some((domain) => (
-    domain.startsWith('.') ? hostname.endsWith(domain) : (hostname === domain || hostname.endsWith(`.${domain}`))
-  )));
+  const matchesDomainRule = (hostname, domain) => domain.startsWith('.')
+    ? hostname.endsWith(domain)
+    : (hostname === domain || hostname.endsWith(`.${domain}`));
+  const shouldFilterResult = (result) => {
+    const hostnames = getReportResultHostnames(result);
+    const excluded = hostnames.some((hostname) => excludedDomains.some((domain) => matchesDomainRule(hostname, domain)));
+    // When a whitelist is active, a result without a verifiable destination is
+    // not considered allowed. Exclusions take precedence when both lists match.
+    const allowed = !allowedDomains.length || hostnames.some((hostname) => allowedDomains.some((domain) => matchesDomainRule(hostname, domain)));
+    return excluded || !allowed;
+  };
   for (const queryReport of report.queries || []) {
     for (const page of queryReport.pages || []) {
       const kept = [];
       for (const result of page.results || []) {
-        if (isExcludedResult(result)) {
+        if (shouldFilterResult(result)) {
           excludedResultEntries++;
           excludedUniqueKeys.add(normalizeRegionFilterUrl(result.url) || String(result.url || ''));
         } else {
@@ -1688,7 +1727,7 @@ function filterReportResultsByExcludedDomains(report, profile) {
   if (Array.isArray(hiddenResults)) {
     const keptHiddenResults = [];
     for (const item of hiddenResults) {
-      if (isExcludedResult(item?.result || {})) {
+      if (shouldFilterResult(item?.result || {})) {
         excludedResultEntries++;
         const url = item?.result?.url || '';
         excludedUniqueKeys.add(normalizeRegionFilterUrl(url) || String(url));
@@ -1704,7 +1743,9 @@ function filterReportResultsByExcludedDomains(report, profile) {
   return {
     status: 'completed',
     excludedDomains: excludedDomains.length,
+    allowedDomains: allowedDomains.length,
     excludedDomainList: excludedDomains,
+    allowedDomainList: allowedDomains,
     excludedUniqueLinks: excludedUniqueKeys.size,
     excludedResultEntries
   };
@@ -3743,7 +3784,7 @@ async function runMonitorReport(options = {}) {
     }
     report.domainFilter = filterReportResultsByExcludedDomains(report, profile);
     if (report.domainFilter.status === 'completed') {
-      addLog(`Фильтр доменов профиля: исключено ${report.domainFilter.excludedUniqueLinks} уникальных ссылок (${report.domainFilter.excludedResultEntries} вхождений) по ${report.domainFilter.excludedDomains} доменам. Список исключённых ссылок в отчёт не добавляется.`);
+      addLog(`Фильтр доменов профиля: разрешающих правил — ${report.domainFilter.allowedDomains}, исключающих правил — ${report.domainFilter.excludedDomains}; удалено ${report.domainFilter.excludedUniqueLinks} уникальных ссылок (${report.domainFilter.excludedResultEntries} вхождений). Адреса удалённых ссылок в отчёт не добавляются.`);
     } else {
       addLog('Фильтр доменов профиля не задан; результаты не удалялись.');
     }
@@ -3761,7 +3802,9 @@ async function runMonitorReport(options = {}) {
       report.domainFilter = {
         status: 'completed',
         excludedDomains: finalDomainFilter.excludedDomains,
+        allowedDomains: finalDomainFilter.allowedDomains,
         excludedDomainList: finalDomainFilter.excludedDomainList,
+        allowedDomainList: finalDomainFilter.allowedDomainList,
         excludedUniqueLinks: Number(report.domainFilter?.excludedUniqueLinks || 0) + finalDomainFilter.excludedUniqueLinks,
         excludedResultEntries: Number(report.domainFilter?.excludedResultEntries || 0) + finalDomainFilter.excludedResultEntries
       };
@@ -4453,6 +4496,7 @@ function profileToConfigEntry(profile, id) {
     resultLangs: profile.resultLangs || '',
     region: profile.region || '',
     excludedDomains: Array.isArray(profile.excludedDomains) ? [...profile.excludedDomains] : [],
+    allowedDomains: Array.isArray(profile.allowedDomains) ? [...profile.allowedDomains] : [],
     profileGroup: profile.hasLocalMetadataOverride ? profile.originalStandardProfileGroup : (profile.profileGroup || ''),
     queryGroupsRevision: 2,
     queryGroups: normalizeProfileQueryGroups(profile).map((group) => ({ id: group.id, name: group.name, queries: [...group.queries] })),
@@ -4607,6 +4651,7 @@ $('save-standard-profile').addEventListener('click', async () => {
     resultLangs: $('results-langs').value.trim(),
     region: $('search-region').value.trim().toUpperCase(),
     excludedDomains: normalizeExcludedDomains($('excluded-domains').value),
+    allowedDomains: normalizeExcludedDomains($('allowed-domains').value),
     queryGroups: readQueryGroupsFromEditor(),
     queries: readQueryGroupsFromEditor().flatMap((group) => group.queries)
   };

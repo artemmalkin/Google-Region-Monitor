@@ -189,7 +189,7 @@ test('monitor UI overlays only remotely configured fields and keeps local creden
       googleSearchMinIntervalSeconds: 0,
       chatGPTRegionFilterEnabled: true
     },
-    remoteMonitorSettingsVersion: '1.10.8'
+    remoteMonitorSettingsVersion: '1.10.9'
   };
   const elements = {};
   const localChrome = { storage: { local: { get: async (fallbacks) => ({ ...fallbacks, ...defaults }) } } };

@@ -70,7 +70,7 @@ test('generated report embeds restoration metadata and has no visible manual aut
   );
   const createResolverScript = extract(
     sidepanel,
-    'function createReportGoogleGotoResolverScript(initialResolved = 0, totalTokens = 0, excludedDomains = []) {',
+    'function createReportGoogleGotoResolverScript(initialResolved = 0, totalTokens = 0, excludedDomains = [], allowedDomains = []) {',
     'function getReportPageNumber(page, pageIndex = 0) {',
     'createReportGoogleGotoResolverScript',
     { chrome: { runtime: { id: 'test-extension-id' } } }
