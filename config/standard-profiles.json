@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-30T17:44:28.553Z",
+  "updatedAt": "2026-11-30T17:53:14.167Z",
   "profiles": [
     {
       "id": "argentina",
@@ -108,6 +108,10 @@
       "resultLangs": "es",
       "region": "BO",
       "excludedDomains": [],
+      "allowedDomains": [
+        ".bo",
+        ".com"
+      ],
       "profileGroup": "Латинская Америка",
       "queryGroupsRevision": 2,
       "queryGroups": [
@@ -122,7 +126,7 @@
           "id": "competitors",
           "name": "Конкуренты Росатома",
           "queries": [
-            "Westinghouse OR EDF OR Framatome OR KHNP OR CNNC energía nuclear Bolivia"
+            "CBC Bolivia OR CITIC Guoan Group Bolivia"
           ]
         },
         {
@@ -143,16 +147,16 @@
           "id": "lithium-sector",
           "name": "Литиевый сектор Боливии",
           "queries": [
-            "YLB OR litio OR SQM OR Codelco Bolivia"
+            "YLB Bolivia OR litio Bolivia OR SQM Bolivia OR Codelco Bolivia"
           ]
         }
       ],
       "queries": [
         "Rosatom OR YLB energía nuclear Bolivia  OR \"rosatom\"",
-        "Westinghouse OR EDF OR Framatome OR KHNP OR CNNC energía nuclear Bolivia",
+        "CBC Bolivia OR CITIC Guoan Group Bolivia",
         "energía nuclear SMR litio Bolivia",
         "política nuclear opinión pública Bolivia",
-        "YLB OR litio OR SQM OR Codelco Bolivia"
+        "YLB Bolivia OR litio Bolivia OR SQM Bolivia OR Codelco Bolivia"
       ]
     },
     {
