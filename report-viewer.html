@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Отчёт Google Region Monitor</title>
+  <style>
+    html,body{margin:0;min-height:100%;font-family:Arial,Helvetica,sans-serif;background:#f7f8fa;color:#202124}
+    .report-toolbar{position:sticky;top:0;z-index:10000;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 18px;background:rgba(255,255,255,.97);border-bottom:1px solid #dfe3e8;box-shadow:0 2px 8px rgba(32,33,36,.08)}
+    .report-toolbar button{border:0;border-radius:7px;padding:10px 15px;background:#1a73e8;color:#fff;font-size:13px;font-weight:700;cursor:pointer}
+    .report-toolbar button:disabled{opacity:.6;cursor:wait}
+    #autosave-status{font-size:12px;color:#4d5662;line-height:1.4}
+    #report-content{min-height:calc(100vh - 54px)}
+    #viewer-error{max-width:760px;margin:36px auto;padding:22px;background:#fff;border:1px solid #e3e6eb;border-radius:12px;line-height:1.5}
+  </style>
+</head>
+<body>
+  <div class="report-toolbar" id="report-toolbar">
+    <button id="export-html" type="button">Экспорт в HTML</button>
+    <span id="autosave-status" role="status" aria-live="polite">Подключаю автоматическое сохранение ссылок…</span>
+  </div>
+  <main id="report-content"></main>
+  <div id="viewer-error" hidden></div>
+  <script src="report-storage.js"></script>
+  <script src="report-viewer.js"></script>
+</body>
+</html>

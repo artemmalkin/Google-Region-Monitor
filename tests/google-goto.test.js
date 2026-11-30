@@ -339,6 +339,8 @@ test('report builder marks unresolved result links in both heading and visible U
     {
       URL,
       isGoogleGotoUrl: helpers,
+      getReportPageNumber: extract(sidepanelSource, 'function getReportPageNumber(page, pageIndex = 0) {', 'function createReportHtml(report) {', 'getReportPageNumber', { URL }),
+      collectReportPageStats: extract(sidepanelSource, 'function getReportPageNumber(page, pageIndex = 0) {', 'function createReportHtml(report) {', 'collectReportPageStats', { URL }),
       getGoogleResultLanguageFilter,
       createReportGoogleGotoResolverScript: createResolverScript,
       normalizeRegionFilterUrl: (value) => { try { const url = new URL(String(value || '')); url.hash = ''; url.hostname = url.hostname.toLowerCase().replace(/^www\./, ''); return url.toString(); } catch (_) { return String(value || '').trim(); } },
@@ -373,11 +375,100 @@ test('report builder marks unresolved result links in both heading and visible U
   assert.match(html, /data-google-goto-display="true"/);
   assert.match(html, /google-goto-summary/);
   assert.match(html, /google-region-monitor:report-id/);
-  assert.match(html, /report-autosave-button/);
+  assert.doesNotMatch(html, /<button[^>]*id=\"report-autosave-button\"/);
+  assert.doesNotMatch(html, /Включить автосохранение в этот файл/);
   assert.match(html, /domain-filter-summary/);
   assert.match(html, /report-results-summary/);
   assert.match(html, /excluded\.example/);
   assert.match(html, /test-extension-id/);
+});
+
+test('empty Google pages are omitted from the report body but retained in page statistics', () => {
+  const helpers = extract(
+    sidepanelSource,
+    'function isGoogleGotoUrl(value) {',
+    '// A result may contain a direct destination in a structured API field',
+    'isGoogleGotoUrl',
+    { URL }
+  );
+  const createResolverScript = extract(
+    sidepanelSource,
+    'function createReportGoogleGotoResolverScript(initialResolved = 0, totalTokens = 0, excludedDomains = []) {',
+    'function getReportPageNumber(page, pageIndex = 0) {',
+    'createReportGoogleGotoResolverScript',
+    { chrome: { runtime: { id: 'test-extension-id' } } }
+  );
+  const getReportPageNumber = extract(
+    sidepanelSource,
+    'function getReportPageNumber(page, pageIndex = 0) {',
+    'function createReportHtml(report) {',
+    'getReportPageNumber',
+    { URL }
+  );
+  const collectReportPageStats = extract(
+    sidepanelSource,
+    'function getReportPageNumber(page, pageIndex = 0) {',
+    'function createReportHtml(report) {',
+    'collectReportPageStats',
+    { URL }
+  );
+  const createHtml = extract(
+    sidepanelSource,
+    'function createReportHtml(report) {',
+    'function sleep(ms) {',
+    'createReportHtml',
+    {
+      URL,
+      isGoogleGotoUrl: helpers,
+      getReportPageNumber,
+      collectReportPageStats,
+      getGoogleResultLanguageFilter,
+      createReportGoogleGotoResolverScript: createResolverScript,
+      normalizeRegionFilterUrl: (value) => { try { const url = new URL(String(value || '')); url.hash = ''; url.hostname = url.hostname.toLowerCase().replace(/^www\./, ''); return url.toString(); } catch (_) { return String(value || '').trim(); } },
+      escapeHtml: (value) => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;')
+    }
+  );
+  const queries = [
+    {
+      query: 'query with mixed pages',
+      pages: [
+        { url: 'https://www.google.com/search?q=mixed&start=0', results: [{ title: 'First result', url: 'https://example.com/1', snippet: 'Found' }] },
+        { url: 'https://www.google.com/search?q=mixed&start=10', results: [] },
+        { url: 'https://www.google.com/search?q=mixed&start=20', results: [{ title: 'Third page result', url: 'https://example.com/3', snippet: 'Found' }] }
+      ]
+    },
+    { query: 'query with only empty page', pages: [{ url: 'https://www.google.com/search?q=empty&start=0', results: [] }] }
+  ];
+  const pageStats = collectReportPageStats(queries, 3);
+  const html = createHtml({
+    profile: { name: 'Test profile', interfaceLang: 'en', resultLangs: 'en', region: 'US' },
+    queries,
+    pageStats,
+    periodLabel: 'Last month',
+    searchBackend: 'browser',
+    createdAt: '2026-11-29',
+    selectedQueryCount: 2,
+    startedQueryCount: 2,
+    stoppedByUser: false,
+    googleBlocked: false,
+    googleSearchMinIntervalSeconds: 2,
+    twoCaptchaMaxConcurrentTasks: 1,
+    mediaFilter: { status: 'disabled' },
+    domainFilter: { status: 'disabled', excludedDomains: 0, excludedUniqueLinks: 0, excludedResultEntries: 0 },
+    googleGotoResolution: { total: 0, resolved: 0, unresolved: 0 },
+    periodSelection: {}
+  });
+
+  assert.match(html, /Страниц Google получено: 4; с результатами: 2; без результатов: 2/);
+  assert.match(html, /Статистика страниц по запросам/);
+  assert.match(html, /query with only empty page/);
+  assert.match(html, /№ 2/);
+  assert.match(html, /№ 1/);
+  assert.match(html, /Страница 1/);
+  assert.match(html, /Страница 3/);
+  assert.doesNotMatch(html, /Страница 2/);
+  assert.doesNotMatch(html, /Запрос: query with only empty page/);
+  assert.doesNotMatch(html, /Результаты не найдены или не распознаны/);
 });
 
 test('external Google /goto resolution is restricted to local HTML report senders', () => {
@@ -543,87 +634,17 @@ test('report removes asynchronously resolved excluded domains and refreshes save
   assert.match(summary.textContent, /удалено по фильтру доменов 2/);
 });
 
-test('report can write resolved links back into the selected original HTML file', async () => {
+test('exported report resolver has no file picker or manual autosave workflow', () => {
   const scriptFactory = extract(
     sidepanelSource,
     'function createReportGoogleGotoResolverScript(initialResolved = 0, totalTokens = 0, excludedDomains = []) {',
-    'function createReportHtml(report) {',
+    'function getReportPageNumber(page, pageIndex = 0) {',
     'createReportGoogleGotoResolverScript',
     { chrome: { runtime: { id: 'test-extension-id' } } }
   );
-  const script = scriptFactory(0, 1).replace(/^<script>|<\/script>$/g, '');
-  new Function('document', 'chrome', 'URL', 'setTimeout', 'clearTimeout', 'window', script);
-
-  const attrs = { 'data-google-goto-source': gotoA, 'data-google-goto-display': 'true' };
-  const link = {
-    href: gotoA,
-    textContent: gotoA,
-    getAttribute: (name) => attrs[name] ?? null,
-    removeAttribute: (name) => { delete attrs[name]; }
-  };
-  const summary = { textContent: '' };
-  const status = { textContent: '' };
-  let clickHandler;
-  const button = {
-    hidden: false,
-    disabled: false,
-    addEventListener: (event, handler) => { if (event === 'click') clickHandler = handler; }
-  };
-  const reportId = 'report-id-123';
-  let written = '';
-  let openedPicker = false;
-  const handle = {
-    name: 'report.html',
-    getFile: async () => ({ text: async () => `<meta name="google-region-monitor:report-id" content="${reportId}">` }),
-    queryPermission: async () => 'granted',
-    requestPermission: async () => 'granted',
-    createWritable: async () => ({
-      write: async (value) => { written = value; },
-      close: async () => {},
-      abort: async () => {}
-    })
-  };
-  const document = {
-    doctype: { name: 'html' },
-    getElementById: (id) => ({
-      'google-goto-summary': summary,
-      'report-autosave-button': button,
-      'report-autosave-status': status
-    })[id] || null,
-    querySelector: () => ({ getAttribute: () => reportId }),
-    querySelectorAll: () => [link],
-    documentElement: {
-      get outerHTML() {
-        return `<html><head><meta name="google-region-monitor:report-id" content="${reportId}"></head><body><a href="${link.href}">${link.textContent}</a></body></html>`;
-      }
-    }
-  };
-  const mockChrome = {
-    runtime: {
-      lastError: undefined,
-      sendMessage: (_extensionId, message, callback) => {
-        assert.equal(message.url, gotoA);
-        callback({ ok: true, url: 'https://publisher.example/saved' });
-      }
-    }
-  };
-  const windowStub = {
-    location: { protocol: 'file:', href: 'file:///reports/report.html', pathname: '/reports/report.html' },
-    showOpenFilePicker: async () => { openedPicker = true; return [handle]; },
-    indexedDB: undefined
-  };
-
-  const execute = new Function('document', 'chrome', 'URL', 'setTimeout', 'clearTimeout', 'window', script);
-  execute(document, mockChrome, URL, setTimeout, clearTimeout, windowStub);
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(link.href, 'https://publisher.example/saved');
-  assert.equal(attrs['data-google-goto-source'], undefined);
-  assert.equal(typeof clickHandler, 'function');
-
-  await clickHandler();
-  assert.equal(openedPicker, true);
-  assert.match(written, /^<!doctype html>\n/);
-  assert.match(written, /https:\/\/publisher\.example\/saved/);
-  assert.doesNotMatch(written, /data-google-goto-source/);
-  assert.match(status.textContent, /Автосохранение включено/);
+  const script = scriptFactory(0, 1);
+  assert.match(script, /RESOLVE_GOOGLE_GOTO_URL/);
+  assert.doesNotMatch(script, /showOpenFilePicker/);
+  assert.doesNotMatch(script, /createWritable/);
+  assert.doesNotMatch(script, /report-autosave-button/);
 });
