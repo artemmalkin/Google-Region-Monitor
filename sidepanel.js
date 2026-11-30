@@ -395,7 +395,12 @@ function regionOptions() {
 function labelForLanguageCode(code) {
   const wanted = String(code || '').replace(/^lang_/i, '').trim();
   const found = languageOptions().find((item) => item.code.toLowerCase() === wanted.toLowerCase());
-  return found ? found.label : `Другой язык (${wanted})`;
+  if (found) return found.label;
+  // The result-language list (lr) can contain base codes that are not valid
+  // interface-language (hl) choices, e.g. pt while hl only lists pt-BR/pt-PT.
+  const fallback = languageLabel(wanted);
+  return fallback && fallback.toLowerCase() !== wanted.toLowerCase()
+    ? fallback : `Другой язык (${wanted})`;
 }
 function fillCodeSelect(select, options, emptyLabel, currentValue) {
   select.replaceChildren(new Option(emptyLabel, ''));
@@ -429,7 +434,9 @@ function getGoogleResultLanguageFilter(value) {
   return { requested, applied, unsupported, parameter: unsupported.length ? '' : applied.map((code) => `lang_${code}`).join('|') };
 }
 function resultLanguageOptions() {
-  return GOOGLE_RESULT_LANGUAGE_CODES.map((code) => ({ code, label: labelForLanguageCode(code) }));
+  return GOOGLE_RESULT_LANGUAGE_CODES
+    .map((code) => ({ code, label: labelForLanguageCode(code) }))
+    .sort((a, b) => a.label.localeCompare(b.label, 'ru', { sensitivity: 'base' }));
 }
 function renderResultLangsUi() {
   const selected = parseResultLangs($('results-langs').value);

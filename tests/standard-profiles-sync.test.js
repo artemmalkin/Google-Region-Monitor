@@ -25,7 +25,7 @@ function createContext() {
   const end = sidepanelSource.indexOf('function getProfileByKey', start);
   assert.ok(start >= 0 && end > start, 'profile helper section should exist');
   vm.runInContext(sidepanelSource.slice(start, end), context, { filename: 'sidepanel-profile-helpers.js' });
-  const languageHelpersStart = sidepanelSource.indexOf('const GOOGLE_RESULT_LANGUAGE_CODES =');
+  const languageHelpersStart = sidepanelSource.indexOf('const GOOGLE_LANGUAGE_CODES =');
   const languageHelpersEnd = sidepanelSource.indexOf('function renderResultLangsUi', languageHelpersStart);
   assert.ok(languageHelpersStart >= 0 && languageHelpersEnd > languageHelpersStart, 'Google language helpers should exist');
   vm.runInContext(sidepanelSource.slice(languageHelpersStart, languageHelpersEnd), context, { filename: 'sidepanel-language-helpers.js' });
@@ -191,6 +191,17 @@ test('Google hl includes documented regional interface variants', () => {
   const resultCodes = Array.from(vm.runInContext('GOOGLE_RESULT_LANGUAGE_CODES', context));
   assert.equal(resultCodes.length, 37, 'the lr list is narrower than hl but includes Thai and Vietnamese for Google Search');
   assert.equal(resultCodes.includes('es-419'), false, 'regional Spanish uses the generic Spanish lr value');
+  assert.ok(resultCodes.includes('es'), 'Spanish must be available as a result-language filter');
+  assert.equal(vm.runInContext("getGoogleResultLanguageFilter('es').parameter", context), 'lang_es');
+
+  const resultOptions = Array.from(vm.runInContext('resultLanguageOptions()', context));
+  const spanish = resultOptions.find((item) => item.code === 'es');
+  const portuguese = resultOptions.find((item) => item.code === 'pt');
+  assert.match(spanish.label, /^Испанский/);
+  assert.match(portuguese.label, /^Португальский/);
+  const labels = resultOptions.map((item) => item.label);
+  assert.deepEqual(labels, [...labels].sort((a, b) => a.localeCompare(b, 'ru', { sensitivity: 'base' })),
+    'result-language options should be sorted alphabetically for visibility');
 });
 
 test('Mexico uses Latin-American Spanish for hl and generic Spanish/English lr values', () => {

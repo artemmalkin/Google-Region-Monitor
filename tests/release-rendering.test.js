@@ -25,7 +25,7 @@ test('GitHub announcement blocks are separated from release notes and support mu
     'extractReleaseAnnouncements'
   );
   const result = extract([
-    '# Release v1.10.6',
+    '# Release v1.10.7',
     '',
     '- Fix one',
     '',
@@ -80,5 +80,5 @@ test('monitoring tab includes announcement container and the release checker pas
   assert.match(css, /\.monitor-announcement\.is-warning/);
   assert.match(css, /\.monitor-announcement\.is-critical/);
   assert.match(readme, /GRM-ANNOUNCEMENT:warning/);
-  assert.equal(manifest.version, '1.10.6');
+  assert.equal(manifest.version, '1.10.7');
 });
