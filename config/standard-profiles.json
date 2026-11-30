@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-30T17:15:48.831Z",
+  "updatedAt": "2026-11-30T17:18:23.762Z",
   "profiles": [
     {
       "id": "argentina",
@@ -29,7 +29,7 @@
           "id": "competitors",
           "name": "Конкуренты Росатома",
           "queries": [
-            "Westinghouse OR EDF OR Framatome OR KHNP OR CNNC energía nuclear Argentina"
+            "Westinghouse energía nuclear Argentina OR EDF energía nuclear Argentina OR Framatome energía nuclear Argentina OR KHNP energía nuclear Argentina OR CNNC energía nuclear Argentina"
           ]
         },
         {
@@ -50,7 +50,7 @@
       "queries": [
         "Rosatom Argentina",
         "Atucha Argentina",
-        "Westinghouse OR EDF OR Framatome OR KHNP OR CNNC energía nuclear Argentina",
+        "Westinghouse energía nuclear Argentina OR EDF energía nuclear Argentina OR Framatome energía nuclear Argentina OR KHNP energía nuclear Argentina OR CNNC energía nuclear Argentina",
         "energía nuclear SMR plantas Argentina",
         "política nuclear opinión pública Argentina"
       ]
