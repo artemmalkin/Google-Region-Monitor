@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-30T17:53:14.167Z",
+  "updatedAt": "2026-11-30T17:58:02.897Z",
   "profiles": [
     {
       "id": "argentina",
@@ -126,7 +126,7 @@
           "id": "competitors",
           "name": "Конкуренты Росатома",
           "queries": [
-            "CBC Bolivia OR CITIC Guoan Group Bolivia"
+            "Bolivia lithium CBC OR Bolivia lithium CATL OR Bolivia lithium CITIC Guoan OR Bolivia lithium Tecpetrol OR Bolivia lithium Eramet OR Bolivia lithium EAU Lithium OR Bolivia lithium Watercycle Technologies OR Bolivia lithium Geolith"
           ]
         },
         {
@@ -153,7 +153,7 @@
       ],
       "queries": [
         "Rosatom OR YLB energía nuclear Bolivia  OR \"rosatom\"",
-        "CBC Bolivia OR CITIC Guoan Group Bolivia",
+        "Bolivia lithium CBC OR Bolivia lithium CATL OR Bolivia lithium CITIC Guoan OR Bolivia lithium Tecpetrol OR Bolivia lithium Eramet OR Bolivia lithium EAU Lithium OR Bolivia lithium Watercycle Technologies OR Bolivia lithium Geolith",
         "energía nuclear SMR litio Bolivia",
         "política nuclear opinión pública Bolivia",
         "YLB Bolivia OR litio Bolivia OR SQM Bolivia OR Codelco Bolivia"
