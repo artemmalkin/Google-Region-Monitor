@@ -162,6 +162,22 @@
           <label class="field-label" for="two-captcha-max-concurrent-tasks">Максимум одновременных заданий 2Captcha</label>
           <input id="two-captcha-max-concurrent-tasks" type="number" min="1" max="10" step="1" value="3" inputmode="numeric">
           <p class="field-help">От 1 до 10. Это общий лимит для всех поисковых запросов и страниц отчёта. По умолчанию — 3; увеличивайте постепенно. 2Captcha не публикует единый числовой предел параллельных заданий, поэтому при перегрузке расширение учитывает Retry-After и повторяет безопасные запросы.</p>
+          <div id="two-captcha-google-search-settings" class="google-search-api-settings" hidden>
+            <label class="field-label" for="two-captcha-google-search-type">Тип поиска 2Captcha Google Search API</label>
+            <select id="two-captcha-google-search-type">
+              <option value="web">Обычная веб-выдача</option>
+              <option value="news">Новости Google (News)</option>
+              <option value="web_news">Веб-выдача + Google News (два метода)</option>
+              <option value="ai_mode">Режим Google AI (AI Mode)</option>
+            </select>
+            <p class="field-help">News использует udm=12; AI Mode — udm=50. Режим Web + News запускает два отдельных задания Google Search API и объединяет веб-результаты и новости в одном отчёте. AI Mode возвращает один AI-ответ, поэтому настройка числа страниц для него не применяется.</p>
+            <label class="restore-after-monitor">
+              <input id="two-captcha-google-search-with-ai" type="checkbox">
+              <span>Собирать AI Overview в веб-выдаче (with_ai)</span>
+            </label>
+            <p class="field-help">Параметр with_ai управляет сбором AI Overview, если Google показывает его. В режиме Web + News он применяется к веб-заданию; News запускается отдельно. AI Mode — самостоятельный тип поиска. По умолчанию API использует with_ai=true.</p>
+            <p class="field-help"><b>Похожие результаты (filter=0):</b> 2Captcha Google Search API не поддерживает этот параметр и удаляет его из URL. В браузерном режиме и 2Captcha Scrape параметр filter=0 продолжает передаваться Google.</p>
+          </div>
           <div class="two-captcha-stats" aria-live="polite">
             <div class="two-captcha-stat"><span>Баланс аккаунта</span><strong id="two-captcha-balance">—</strong></div>
             <div class="two-captcha-stat"><span>Доступно API-заданий (оценка)</span><strong id="two-captcha-available">—</strong></div>

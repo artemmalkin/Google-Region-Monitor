@@ -15,9 +15,16 @@ const googleUrlHelpers = (() => {
   };`)(URL);
 })();
 
+const twoCaptchaApiUrlHelpers = (() => {
+  const start = source.indexOf('function normalizeTwoCaptchaGoogleSearchType(value) {');
+  const end = source.indexOf('function hasRemoteMonitorSetting(key) {', start);
+  if (start < 0 || end < 0) throw new Error('2Captcha Google Search URL helpers not found');
+  return new Function('URL', `${source.slice(start, end)}\nreturn { normalizeTwoCaptchaGoogleSearchType, buildTwoCaptchaGoogleSearchApiUrl };`)(URL);
+})();
+
 function getTaskScheduler(maxConcurrentTasks = 3, stopped = false) {
   const start = source.indexOf('let activeTwoCaptchaTasks = 0;');
-  const end = source.indexOf('async function searchGoogleVia2Captcha(url, apiKey, maxPages, apiLog = []) {', start);
+  const end = source.indexOf('async function searchGoogleVia2Captcha(url, apiKey, maxPages, apiLog = [], searchOptions = {}) {', start);
   assert.notEqual(start, -1, 'Task scheduler not found');
   assert.notEqual(end, -1, 'Task scheduler end not found');
   return new Function('twoCaptchaMaxConcurrentTasks', 'stopRequested', `${source.slice(start, end)}\nreturn { withTwoCaptchaTaskSlot, runWithConcurrency };`)(maxConcurrentTasks, stopped);
@@ -91,10 +98,10 @@ function getSearchFunction(overrides = {}) {
   const limit = Number(overrides.twoCaptchaMaxConcurrentTasks) || 3;
   const scheduler = getTaskScheduler(limit);
   return extractFunction(
-    'async function searchGoogleVia2Captcha(url, apiKey, maxPages, apiLog = []) {',
+    'async function searchGoogleVia2Captcha(url, apiKey, maxPages, apiLog = [], searchOptions = {}) {',
     "$('stop-monitor').addEventListener('click'",
     'searchGoogleVia2Captcha',
-    { ...googleUrlHelpers, ...scheduler, twoCaptchaMaxConcurrentTasks: limit, fetch: async () => { throw new Error('fetch not mocked'); }, setTimeout: immediateTimeout, stopRequested: false, DOMParser: FakeDOMParser, ...overrides }
+    { ...googleUrlHelpers, ...twoCaptchaApiUrlHelpers, ...scheduler, twoCaptchaMaxConcurrentTasks: limit, fetch: async () => { throw new Error('fetch not mocked'); }, setTimeout: immediateTimeout, stopRequested: false, DOMParser: FakeDOMParser, ...overrides }
   );
 }
 
@@ -114,6 +121,180 @@ function payloadForRange(pageStart, pageEnd, { structured = true, html = true } 
     ...(html ? { html: htmlEntries } : {})
   };
 }
+
+test('2Captcha URL builder preserves supported Google options and drops filter, num, and start', () => {
+  const input = 'https://www.google.com/search?q=climate&hl=en&gl=nl&lr=lang_en&tbs=qdr:w&safe=active&num=100&filter=0&start=20&tbm=isch&udm=2';
+  const webUrl = new URL(twoCaptchaApiUrlHelpers.buildTwoCaptchaGoogleSearchApiUrl(input, 'web'));
+  assert.equal(webUrl.searchParams.get('q'), 'climate');
+  assert.equal(webUrl.searchParams.get('hl'), 'en');
+  assert.equal(webUrl.searchParams.get('gl'), 'nl');
+  assert.equal(webUrl.searchParams.get('lr'), 'lang_en');
+  assert.equal(webUrl.searchParams.get('tbs'), 'qdr:w');
+  assert.equal(webUrl.searchParams.get('safe'), 'active');
+  for (const key of ['filter', 'num', 'start', 'tbm', 'udm']) assert.equal(webUrl.searchParams.has(key), false, `${key} should be removed for standard web search`);
+  const newsUrl = new URL(twoCaptchaApiUrlHelpers.buildTwoCaptchaGoogleSearchApiUrl(input, 'news'));
+  assert.equal(newsUrl.searchParams.get('udm'), '12');
+  const aiUrl = new URL(twoCaptchaApiUrlHelpers.buildTwoCaptchaGoogleSearchApiUrl(input, 'ai_mode'));
+  assert.equal(aiUrl.searchParams.get('udm'), '50');
+  const webNewsUrl = new URL(twoCaptchaApiUrlHelpers.buildTwoCaptchaGoogleSearchApiUrl(input, 'web_news'));
+  assert.equal(webNewsUrl.searchParams.has('udm'), false, 'combined mode starts with a standard Web URL before launching the News task');
+});
+
+test('News search uses udm=12, omits with_ai, and maps the news group across pages', async () => {
+  let createBody;
+  const newsItems = [
+    { title: 'News first', url: 'https://news.example/first', description: 'First story', source: 'News One', time: '2 hours ago', position: 1, page_position: { page: 1, position: 1 } },
+    { title: 'News second page', url: 'https://news.example/second', description: 'Second story', source: 'News Two', time: '1 day ago', position: 11 }
+  ];
+  const mockFetch = async (_url, options) => {
+    if (options.method === 'POST') {
+      createBody = JSON.parse(options.body);
+      return response({ status: 'pending', response_id: 'news-task' });
+    }
+    return response({
+      status: 'success', task_param: { pages: 2 }, layout: 'news',
+      groups: { news: { items: newsItems } }
+    });
+  };
+  const result = await getSearchFunction({ fetch: mockFetch })(
+    'https://www.google.com/search?q=climate&hl=en&gl=nl&filter=0&start=0', 'test-key', 2, [], { searchType: 'news', withAi: true }
+  );
+  const requestUrl = new URL(createBody.url);
+  assert.equal(requestUrl.searchParams.get('udm'), '12');
+  assert.equal(requestUrl.searchParams.has('filter'), false);
+  assert.equal('with_ai' in createBody, false);
+  assert.deepEqual(result.pages.map((page) => page.results.length), [1, 1]);
+  assert.equal(result.pages[0].searchType, 'news');
+  assert.equal(result.pages[0].results[0].source, 'News One');
+  assert.equal(result.pages[0].results[0].time, '2 hours ago');
+  assert.equal(result.pages[1].results[0].title, 'News second page');
+  assert.equal(new URL(result.pages[1].url).searchParams.has('start'), false);
+  assert.deepEqual(result.missingPages, []);
+});
+
+
+test('Web + News starts two Google Search API tasks, merges both result groups, and applies with_ai only to Web', async () => {
+  const createdTasks = [];
+  const payloads = {
+    'web-task': {
+      status: 'success', layout: 'organic', results: 1, task_param: { pages: 1 },
+      groups: {
+        organic: { items: [{ title: 'Web result', url: 'https://web.example/story', description: 'Web snippet', position: 1, page_position: { page: 1, position: 1 } }] },
+        ai_overview: { text: 'AI Overview answer', sources: [{ url: 'https://ai.example/source', label: 'AI source', domain: 'ai.example' }] }
+      }
+    },
+    'news-task': {
+      status: 'success', layout: 'news', results: 1, task_param: { pages: 1 },
+      groups: { news: { items: [{ title: 'News result', url: 'https://news.example/story', description: 'News snippet', source: 'News Desk', time: '1 hour ago', position: 1, page_position: { page: 1, position: 1 } }] } }
+    }
+  };
+  const mockFetch = async (url, options) => {
+    if (options.method === 'POST') {
+      const body = JSON.parse(options.body);
+      const isNews = new URL(body.url).searchParams.get('udm') === '12';
+      const responseId = isNews ? 'news-task' : 'web-task';
+      createdTasks.push({ body, responseId });
+      return response({ status: 'pending', response_id: responseId });
+    }
+    const responseId = decodeURIComponent(String(url).split('/').pop());
+    return response(payloads[responseId]);
+  };
+
+  const result = await getSearchFunction({ fetch: mockFetch })(
+    'https://www.google.com/search?q=climate&hl=en&gl=nl&filter=0',
+    'test-key', 1, [], { searchType: 'web_news', withAi: true }
+  );
+
+  assert.equal(createdTasks.length, 2);
+  const webTask = createdTasks.find((item) => !new URL(item.body.url).searchParams.has('udm'));
+  const newsTask = createdTasks.find((item) => new URL(item.body.url).searchParams.get('udm') === '12');
+  assert.ok(webTask);
+  assert.ok(newsTask);
+  assert.equal(webTask.body.with_ai, true);
+  assert.equal('with_ai' in newsTask.body, false);
+  assert.deepEqual(result.tasks.map((task) => task.searchType), ['web', 'news']);
+  assert.equal(result.pages.length, 1);
+  assert.equal(result.pages[0].searchType, 'web_news');
+  assert.equal(result.pages[0].aiOverview.text, 'AI Overview answer');
+  assert.deepEqual(result.pages[0].results.map((item) => item.searchTypeLabel), ['Web', 'Web', 'News']);
+  assert.deepEqual(result.pages[0].results.map((item) => item.url), [
+    'https://web.example/story', 'https://ai.example/source', 'https://news.example/story'
+  ]);
+  assert.equal(result.pages[0].searchSources.web.resultsCount, 2);
+  assert.equal(result.pages[0].searchSources.news.resultsCount, 1);
+  assert.equal(result.pages[0].pageNumber, 1);
+  assert.deepEqual(result.missingPages, []);
+  assert.equal(result.errors.length, 0);
+});
+
+test('AI Mode uses udm=50 and includes the answer text and source citations in the report data', async () => {
+  let createBody;
+  const mockFetch = async (_url, options) => {
+    if (options.method === 'POST') {
+      createBody = JSON.parse(options.body);
+      return response({ status: 'pending', response_id: 'ai-mode-task' });
+    }
+    return response({
+      status: 'success', layout: 'ai_mode', results: -1, task_param: { pages: 1 },
+      groups: { ai_overview: {
+        text: '# Synthesized answer\\n\\nA useful summary from Google AI.',
+        sources: [{ url: 'https://source.example/story', label: 'Source Story', domain: 'source.example' }]
+      } }
+    });
+  };
+  const result = await getSearchFunction({ fetch: mockFetch })(
+    'https://www.google.com/search?q=climate', 'test-key', 1, [], { searchType: 'ai_mode', withAi: true }
+  );
+  assert.equal(new URL(createBody.url).searchParams.get('udm'), '50');
+  assert.equal('with_ai' in createBody, false);
+  assert.equal(result.pages.length, 1);
+  assert.match(result.pages[0].aiOverview.text, /Synthesized answer/);
+  assert.equal(result.pages[0].results[0].url, 'https://source.example/story');
+  assert.equal(result.pages[0].results[0].source, 'Google AI');
+  assert.deepEqual(result.missingPages, []);
+});
+
+test('AI Overview answer is retained even when Google returns no organic results or citations', async () => {
+  const mockFetch = async (_url, options) => options.method === 'POST'
+    ? response({ status: 'pending', response_id: 'overview-text-only' })
+    : response({
+      status: 'success', layout: 'organic', results: 0, task_param: { pages: 1 },
+      groups: { ai_overview: { text: 'Answer without citations', sources: [] } }
+    });
+  const result = await getSearchFunction({ fetch: mockFetch })(
+    'https://www.google.com/search?q=climate', 'test-key', 1, [], { searchType: 'web', withAi: true }
+  );
+  assert.equal(result.pages.length, 1);
+  assert.equal(result.pages[0].results.length, 0);
+  assert.equal(result.pages[0].aiOverview.text, 'Answer without citations');
+});
+
+test('with_ai=true enables AI Overview collection on standard web results separately from AI Mode', async () => {
+  let createBody;
+  const mockFetch = async (_url, options) => {
+    if (options.method === 'POST') {
+      createBody = JSON.parse(options.body);
+      return response({ status: 'pending', response_id: 'overview-task' });
+    }
+    return response({
+      status: 'success', layout: 'organic', results: 1, task_param: { pages: 1 },
+      groups: {
+        organic: { items: organicItems(1, 1) },
+        ai_overview: {
+          text: 'AI Overview summary',
+          sources: [{ url: 'https://overview.example/reference', label: 'Overview reference', domain: 'overview.example' }]
+        }
+      }
+    });
+  };
+  const result = await getSearchFunction({ fetch: mockFetch })(
+    'https://www.google.com/search?q=climate', 'test-key', 1, [], { searchType: 'web', withAi: true }
+  );
+  assert.equal(createBody.with_ai, true);
+  assert.equal(new URL(createBody.url).searchParams.has('udm'), false);
+  assert.equal(result.pages[0].aiOverview.text, 'AI Overview summary');
+  assert.equal(result.pages[0].results.some((item) => item.source === 'Google AI'), true);
+});
 
 test('multi-page google_search uses one API task with page_num equal to the selected page count', async () => {
   const calls = [];

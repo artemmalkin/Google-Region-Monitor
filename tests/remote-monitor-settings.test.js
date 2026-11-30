@@ -102,6 +102,10 @@ test('no GRM-SETTINGS block is a valid signal to release shared overrides', () =
 test('schema validation enforces types, values, and numeric limits', () => {
   assert.equal(validateRemoteMonitorSettings({ googleSearchMinIntervalSeconds: 0 }).ok, true);
   assert.equal(validateRemoteMonitorSettings({ twoCaptchaMaxConcurrentTasks: 10 }).ok, true);
+  assert.equal(validateRemoteMonitorSettings({ twoCaptchaGoogleSearchType: 'news', twoCaptchaGoogleSearchWithAi: true }).ok, true);
+  assert.equal(validateRemoteMonitorSettings({ twoCaptchaGoogleSearchType: 'web_news', twoCaptchaGoogleSearchWithAi: true }).ok, true);
+  assert.equal(validateRemoteMonitorSettings({ twoCaptchaGoogleSearchType: 'images' }).ok, false);
+  assert.equal(validateRemoteMonitorSettings({ twoCaptchaGoogleSearchWithAi: 'yes' }).ok, false);
   assert.equal(validateRemoteMonitorSettings({ chatGPTRegionFilterEnabled: false }).ok, true);
   assert.equal(validateRemoteMonitorSettings({ googleSearchMinIntervalSeconds: 601 }).ok, false);
   assert.equal(validateRemoteMonitorSettings({ twoCaptchaMaxConcurrentTasks: 0 }).ok, false);
@@ -113,6 +117,8 @@ test('schema validation enforces types, values, and numeric limits', () => {
 test('centrally managed controls are locked and the user API key is excluded from the schema', () => {
   assert.match(source, /\['searchBackend', 'search-backend'\]/);
   assert.match(source, /\['twoCaptchaMaxConcurrentTasks', 'two-captcha-max-concurrent-tasks'\]/);
+  assert.match(source, /\['twoCaptchaGoogleSearchType', 'two-captcha-google-search-type'\]/);
+  assert.match(source, /\['twoCaptchaGoogleSearchWithAi', 'two-captcha-google-search-with-ai'\]/);
   assert.match(source, /\['googleSearchMinIntervalSeconds', 'google-search-min-interval-seconds'\]/);
   assert.match(source, /chatgpt-region-reasoning-effort/);
   assert.doesNotMatch(validationSource, /twoCaptchaApiKey/);
@@ -166,7 +172,8 @@ test('monitor UI overlays only remotely configured fields and keeps local creden
   const helperSource = [
     validationSource,
     extractFunctionSource('function normalizeGoogleSearchMinInterval(value) {', "\n$('google-search-min-interval-seconds').addEventListener"),
-    extractFunctionSource('function normalizeTwoCaptchaConcurrency(value) {', '\nfunction hasRemoteMonitorSetting('),
+    extractFunctionSource('function normalizeTwoCaptchaConcurrency(value) {', '\nfunction normalizeTwoCaptchaGoogleSearchType(value) {'),
+    extractFunctionSource('function normalizeTwoCaptchaGoogleSearchType(value) {', '\nfunction hasRemoteMonitorSetting('),
     extractFunctionSource('function hasRemoteMonitorSetting(', '\nasync function loadMonitorSettingsFromStorage('),
     extractFunctionSource('function syncRemoteMonitorSettingControls(', '\nfunction renderRemoteMonitorSettingsStatus('),
     extractFunctionSource('function renderRemoteMonitorSettingsStatus(', '\nasync function loadMonitorSettingsFromStorage('),
@@ -187,9 +194,11 @@ test('monitor UI overlays only remotely configured fields and keeps local creden
       searchBackend: '2captcha-scrape',
       maxPages: 5,
       googleSearchMinIntervalSeconds: 0,
-      chatGPTRegionFilterEnabled: true
+      chatGPTRegionFilterEnabled: true,
+      twoCaptchaGoogleSearchType: 'web_news',
+      twoCaptchaGoogleSearchWithAi: true
     },
-    remoteMonitorSettingsVersion: '1.10.9'
+    remoteMonitorSettingsVersion: '1.11.0'
   };
   const elements = {};
   const localChrome = { storage: { local: { get: async (fallbacks) => ({ ...fallbacks, ...defaults }) } } };
@@ -206,6 +215,8 @@ test('monitor UI overlays only remotely configured fields and keeps local creden
     const SEARCH_BACKEND_SETTING = 'googleSearchBackend';
     const TWO_CAPTCHA_KEY_SETTING = 'twoCaptchaApiKey';
     const TWO_CAPTCHA_CONCURRENCY_SETTING = 'twoCaptchaMaxConcurrentTasks';
+    const TWO_CAPTCHA_GOOGLE_SEARCH_TYPE_SETTING = 'twoCaptchaGoogleSearchType';
+    const TWO_CAPTCHA_GOOGLE_SEARCH_WITH_AI_SETTING = 'twoCaptchaGoogleSearchWithAi';
     const TWO_CAPTCHA_DEFAULT_CONCURRENCY = 3;
     const TWO_CAPTCHA_MAX_CONCURRENCY = 10;
     let remoteMonitorSettings = {};
@@ -233,4 +244,8 @@ test('monitor UI overlays only remotely configured fields and keeps local creden
   assert.equal(elements['two-captcha-max-concurrent-tasks'].value, '7');
   assert.equal(elements['two-captcha-max-concurrent-tasks'].disabled, false);
   assert.equal(elements['two-captcha-api-key'].value, 'user-local-secret');
+  assert.equal(elements['two-captcha-google-search-type'].value, 'web_news');
+  assert.equal(elements['two-captcha-google-search-type'].disabled, true);
+  assert.equal(elements['two-captcha-google-search-with-ai'].checked, true);
+  assert.equal(elements['two-captcha-google-search-with-ai'].disabled, true);
 });

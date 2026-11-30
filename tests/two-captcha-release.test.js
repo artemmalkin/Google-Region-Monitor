@@ -20,12 +20,17 @@ function extractFunction(startMarker, endMarker, returnName) {
   return new Function(`${source.slice(start, end)}\nreturn ${returnName};`)();
 }
 
-test('release version and manifest are prepared for v1.10.9', () => {
-  assert.equal(manifest.version, '1.10.9');
-  assert.match(readme, /Chrome extension v1\.10\.9/);
-  assert.match(githubUpdates, /Обновления Google Region Monitor — v1\.10\.9/);
+test('release version and manifest are prepared for v1.11.0', () => {
+  assert.equal(manifest.version, '1.11.0');
+  assert.match(readme, /Chrome extension v1\.11\.0/);
+  assert.match(githubUpdates, /Обновления Google Region Monitor — v1\.11\.0/);
   assert.match(githubUpdates, /## 1\.10\.9 — разрешённые домены/);
-  assert.match(readme, /## Изменения версии 1\.10\.9/);
+  assert.match(readme, /## Изменения версии 1\.11\.0/);
+  assert.match(readme, /twoCaptchaGoogleSearchType/);
+  assert.match(readme, /web_news/);
+  assert.match(html, /value="web_news"/);
+  assert.match(source, /twoCaptchaGoogleSearchType: \(item\) => \['web', 'news', 'web_news', 'ai_mode'\]/);
+  assert.match(readme, /filter=0.*не поддерживается/s);
   assert.match(githubUpdates, /## 1\.10\.4 — автоматическое открытие отчёта/);
   assert.match(bundledUpdates, /## 1\.10\.4 — отчёт в новой вкладке/);
   assert.equal(manifest.manifest_version, 3);
@@ -51,6 +56,8 @@ test('ordinary API settings, statistics refresh and API log export remain availa
   assert.match(html, /id="refresh-two-captcha-stats"/);
   assert.match(html, /id="download-api-log"/);
   assert.match(source, /function downloadLastTwoCaptchaApiLog/);
+  assert.match(html, /AI Overview в веб-выдаче \(with_ai\)/);
+  assert.match(source, /\[TWO_CAPTCHA_GOOGLE_SEARCH_WITH_AI_SETTING\]: true/);
 });
 
 test('task history costs are used for average and confirmed last-report cost', () => {

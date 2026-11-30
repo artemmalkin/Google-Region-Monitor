@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Проверка региональности сайта или профиля — Google Region Monitor</title>
+  <style>
+    :root { color-scheme: light dark; font-family: Inter, Arial, sans-serif; }
+    body { margin: 0; background: #f5f7fb; color: #172033; }
+    main { max-width: 900px; margin: 36px auto; padding: 0 22px 40px; }
+    header, section { background: #fff; border: 1px solid #dfe5ef; border-radius: 14px; padding: 22px; margin-bottom: 16px; box-shadow: 0 4px 18px rgba(20, 35, 60, .05); }
+    h1 { margin: 0 0 10px; font-size: 25px; }
+    h2 { margin: 0 0 12px; font-size: 17px; }
+    p { line-height: 1.55; }
+    .muted { color: #637087; overflow-wrap: anywhere; }
+    .stage { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+    .spinner { width: 16px; height: 16px; border: 2px solid #c9d2e0; border-top-color: #2563eb; border-radius: 50%; animation: spin 1s linear infinite; flex: 0 0 auto; }
+    .spinner[hidden] { display: none; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #answer { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; font-size: 15px; }
+    #sources { margin: 0; padding-left: 22px; }
+    #sources li { margin: 8px 0; overflow-wrap: anywhere; }
+    a { color: #175cd3; }
+    .error { color: #b42318; background: #fff4f2; border: 1px solid #fecdca; border-radius: 10px; padding: 13px 15px; white-space: pre-wrap; }
+    .details { color: #596579; font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    @media (prefers-color-scheme: dark) {
+      body { background: #111827; color: #e5e7eb; }
+      header, section { background: #1f2937; border-color: #374151; box-shadow: none; }
+      .muted, .details { color: #aab4c4; }
+      a { color: #93c5fd; }
+      .error { color: #fecaca; background: #451a1a; border-color: #7f1d1d; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Проверка региональности сайта или профиля</h1>
+      <p class="muted" id="target-url">Подготовка адреса…</p>
+      <p class="stage"><span id="spinner" class="spinner"></span><span id="stage">Подготовка проверки…</span></p>
+    </header>
+    <section id="answer-section" hidden>
+      <h2>Вывод Google AI</h2>
+      <div id="answer"></div>
+    </section>
+    <section id="sources-section" hidden>
+      <h2>Источники</h2>
+      <ul id="sources"></ul>
+    </section>
+    <section id="error-section" hidden>
+      <h2>Не удалось завершить проверку</h2>
+      <div id="error" class="error"></div>
+    </section>
+    <section id="details-section" hidden>
+      <h2>Данные страницы, использованные для анализа</h2>
+      <div id="details" class="details"></div>
+    </section>
+    <p class="muted">При запуске адрес страницы и короткий фрагмент её текста передаются в 2Captcha и Google для анализа; API-ключ 2Captcha остаётся в локальном хранилище расширения. География аудитории является оценкой по открытым данным, а не статистикой подписчиков.</p>
+  </main>
+  <script src="regionality-result.js"></script>
+</body>
+</html>

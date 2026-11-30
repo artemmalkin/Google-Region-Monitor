@@ -1,10 +1,38 @@
-# Google Region Monitor — Chrome extension v1.10.9
+# Google Region Monitor — Chrome extension v1.11.0
 
 Расширение собирает результаты Google Search по готовым страновым профилям и сохраняет их в удобный HTML-отчёт.
 
 **Главное: вам почти не нужно настраивать профили.** В расширение уже включены 19 подготовленных профилей стран: с регионом поиска, языками Google и готовыми поисковыми запросами. Каталог стандартных профилей автоматически обновляется из GitHub. Для обычного старта достаточно выбрать страну, ввести API-ключ 2Captcha и выбрать режим **2Captcha Scrape**, если приоритет — максимально полный постраничный сбор.
 
 ---
+
+## Изменения версии 1.11.0
+
+- В настройках `2Captcha Google Search API` доступны четыре режима: обычная веб-выдача, Google News (`udm=12`), Web + News (два отдельных задания в одном отчёте) и Google AI Mode (`udm=50`).
+- Переключатель `with_ai` управляет сбором AI Overview в обычной веб-выдаче. В режиме Web + News он применяется к веб-заданию, а новостная выдача выполняется вторым отдельным заданием. Если пользователь ещё не сохранял настройку локально, по умолчанию используется `with_ai=true`, как и в API 2Captcha; параметр можно выключить локально или централизованно.
+- Результаты News разбираются из `groups.news`, включая издателя и время публикации; источники AI берутся из `groups.ai_overview.sources`. В режиме Web + News на каждую поисковую фразу создаются два отдельных API-задания, и статистика расходов учитывает оба.
+- Параметры централизованно задаются и блокируются через `GRM-SETTINGS`: `twoCaptchaGoogleSearchType` (`web`, `news`, `web_news`, `ai_mode`) и `twoCaptchaGoogleSearchWithAi` (`true`/`false`). Оба параметра можно фиксировать независимо; удаление ключа возвращает соответствующую настройку пользователю.
+- `filter=0` в `2Captcha Google Search API` не поддерживается (как и `num`): API удаляет эти параметры. В обычном браузерном режиме и `2Captcha Scrape` `filter=0` по-прежнему передаётся в URL Google.
+
+### Проверка региональности сайтов и соцсетей через Google AI
+
+На любой открытой странице HTTP/HTTPS нажмите правой кнопкой мыши и выберите **«Проверить региональность СМИ / аудиторию профиля»**. Расширение сначала загружает страницу через 2Captcha Scrape, извлекает заголовок, метаданные и фрагмент текста, после чего отправляет контекст и URL в Google Search API с AI Mode (`udm=50`). Оба этапа выполняются асинхронно через `/tasks/request` и `/tasks/result`; ожидание каждого задания ограничено двумя минутами.
+
+Для новостного сайта анализ разделяет страну редакции/базирования и регион, на который ориентировано издание. Для Instagram, Facebook, X, TikTok, YouTube, LinkedIn, Threads, VK, Telegram и других публичных профилей модель пытается определить тип аккаунта, тематику, язык и вероятную географию целевой аудитории. Ответ открывается в новой вкладке вместе с доступными ссылками на источники.
+
+Для работы требуется сохранённый в расширении API-ключ 2Captcha (он не передаётся в GitHub). Если профиль закрыт, платформа требует авторизацию или публичных данных недостаточно, результат может быть неопределённым. Это оценка по открытым источникам, а не доступ к внутренней статистике подписчиков.
+
+Удалённое управление доступно через `mediaRegionalityCheckEnabled` в блоке `GRM-SETTINGS` последнего GitHub Release. Добавьте этот ключ в существующий JSON-блок (не удаляя другие параметры, если ими нужно продолжать управлять). Пример отдельного минимального блока для отключения:
+
+```markdown
+<!-- GRM-SETTINGS -->
+{
+  "mediaRegionalityCheckEnabled": false
+}
+<!-- /GRM-SETTINGS -->
+```
+
+`false` отключает и удаляет пункт контекстного меню; `true` принудительно включает его. Если ключ отсутствует в JSON или весь блок удалён, функция включена по умолчанию. Флаг проверяется при запуске расширения и далее каждый час; при открытии боковой панели настройки также обновляются через стандартную проверку GitHub Release.
 
 ## Изменения версии 1.10.9
 
@@ -27,11 +55,13 @@
 ```markdown
 <!-- GRM-SETTINGS -->
 {
-  "searchBackend": "2captcha-scrape",
+  "searchBackend": "2captcha",
   "period": "d",
   "maxPages": 3,
   "googleSearchMinIntervalSeconds": 2,
   "twoCaptchaMaxConcurrentTasks": 3,
+  "twoCaptchaGoogleSearchType": "web_news",
+  "twoCaptchaGoogleSearchWithAi": true,
   "chatGPTRegionFilterEnabled": true,
   "chatGPTReasoningEnabled": false,
   "chatGPTReasoningEffort": "medium"
@@ -39,7 +69,7 @@
 <!-- /GRM-SETTINGS -->
 ```
 
-Допустимые значения: `searchBackend` — `browser`, `2captcha` или `2captcha-scrape`; `period` — `h`, `d`, `w`, `m`, `y` или `all`; `maxPages` — `1`, `2`, `3`, `5` или `10`; `googleSearchMinIntervalSeconds` — целое число от `0` до `600`; `twoCaptchaMaxConcurrentTasks` — целое число от `1` до `10`; `chatGPTRegionFilterEnabled` и `chatGPTReasoningEnabled` — `true`/`false`; `chatGPTReasoningEffort` — `low`, `medium`, `high` или `xhigh`.
+Допустимые значения: `searchBackend` — `browser`, `2captcha` или `2captcha-scrape`; `period` — `h`, `d`, `w`, `m`, `y` или `all`; `maxPages` — `1`, `2`, `3`, `5` или `10`; `googleSearchMinIntervalSeconds` — целое число от `0` до `600`; `twoCaptchaMaxConcurrentTasks` — целое число от `1` до `10`; `twoCaptchaGoogleSearchType` — `web`, `news`, `web_news` или `ai_mode`; `twoCaptchaGoogleSearchWithAi` — `true`/`false` (применяется к Web при режимах `web` и `web_news`; API по умолчанию использует `true`); `mediaRegionalityCheckEnabled` — `true`/`false` для удалённого включения/отключения проверки сайтов и соцсетей через контекстное меню; `chatGPTRegionFilterEnabled` и `chatGPTReasoningEnabled` — `true`/`false`; `chatGPTReasoningEffort` — `low`, `medium`, `high` или `xhigh`.
 
 Удалите параметр из JSON, чтобы перестать централизованно управлять им. Удалите весь блок, чтобы вернуть все настройки под контроль пользователей. Некорректный JSON или неизвестное имя параметра не применяются; предыдущая общая конфигурация при этом сохраняется. Публикуйте блок в описании **последнего** Release: конфигурация загружается тем же запросом GitHub Releases, что и оповещения.
 
