@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-30T17:58:02.897Z",
+  "updatedAt": "2026-11-30T18:04:14.786Z",
   "profiles": [
     {
       "id": "argentina",
@@ -147,7 +147,7 @@
           "id": "lithium-sector",
           "name": "Литиевый сектор Боливии",
           "queries": [
-            "YLB Bolivia OR litio Bolivia OR SQM Bolivia OR Codelco Bolivia"
+            "litio Bolivia"
           ]
         }
       ],
@@ -156,7 +156,7 @@
         "Bolivia lithium CBC OR Bolivia lithium CATL OR Bolivia lithium CITIC Guoan OR Bolivia lithium Tecpetrol OR Bolivia lithium Eramet OR Bolivia lithium EAU Lithium OR Bolivia lithium Watercycle Technologies OR Bolivia lithium Geolith",
         "energía nuclear SMR litio Bolivia",
         "política nuclear opinión pública Bolivia",
-        "YLB Bolivia OR litio Bolivia OR SQM Bolivia OR Codelco Bolivia"
+        "litio Bolivia"
       ]
     },
     {
