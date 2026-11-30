@@ -190,9 +190,13 @@ async function reserveGoogleSearchSlot(state, tabId, url) {
 
   const stored = await chrome.storage.local.get({
     [GOOGLE_SEARCH_INTERVAL_SETTING]: 2,
-    [GOOGLE_SEARCH_LAST_REQUEST_SETTING]: 0
+    [GOOGLE_SEARCH_LAST_REQUEST_SETTING]: 0,
+    remoteMonitorSettings: {}
   });
-  const configured = Number(stored[GOOGLE_SEARCH_INTERVAL_SETTING]);
+  const remoteInterval = stored.remoteMonitorSettings?.googleSearchMinIntervalSeconds;
+  const configured = Number.isInteger(remoteInterval) && remoteInterval >= 0 && remoteInterval <= 600
+    ? remoteInterval
+    : Number(stored[GOOGLE_SEARCH_INTERVAL_SETTING]);
   const intervalSeconds = Number.isFinite(configured)
     ? Math.max(0, Math.min(600, Math.floor(configured)))
     : 2;

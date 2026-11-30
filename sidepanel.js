@@ -26,6 +26,12 @@ const REGION_CHATGPT_FILTER_SETTING = 'regionMediaChatGPTFilterEnabled';
 const REGION_CHATGPT_REASONING_SETTING = 'regionMediaChatGPTReasoningEnabled';
 const REGION_CHATGPT_REASONING_EFFORT_SETTING = 'regionMediaChatGPTReasoningEffort';
 const GOOGLE_SEARCH_MIN_INTERVAL_SETTING = 'googleSearchMinIntervalSeconds';
+const MONITOR_PERIOD_SETTING = 'monitorPeriod';
+const MONITOR_MAX_PAGES_SETTING = 'monitorMaxPages';
+const REMOTE_MONITOR_SETTINGS_STORAGE_KEY = 'remoteMonitorSettings';
+const REMOTE_MONITOR_SETTINGS_VERSION_STORAGE_KEY = 'remoteMonitorSettingsVersion';
+let remoteMonitorSettings = {};
+let remoteMonitorSettingsVersion = '';
 
 const $ = (id) => document.getElementById(id);
 function makeId() { return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 9)}`; }
@@ -920,7 +926,20 @@ function refreshPeriodControls() {
 // Changing the time selection refreshes their URLs without touching any tab
 // used by browser-mode report generation or its sequential browser pagination workflow.
 setDefaultCustomDateRange();
-$('period').addEventListener('change', refreshPeriodControls);
+$('period').addEventListener('change', async () => {
+  refreshPeriodControls();
+  // Custom ranges contain user-specific dates; keep the last relative period as the fallback.
+  if ($('period').value !== 'custom') {
+    try { await chrome.storage.local.set({ [MONITOR_PERIOD_SETTING]: $('period').value }); }
+    catch (error) { $('period-status').textContent = `Не удалось сохранить период: ${error.message || String(error)}`; }
+  }
+});
+$('max-pages').addEventListener('change', async (event) => {
+  const value = [1, 2, 3, 5, 10].includes(Number(event.target.value)) ? Number(event.target.value) : 3;
+  event.target.value = String(value);
+  try { await chrome.storage.local.set({ [MONITOR_MAX_PAGES_SETTING]: value }); }
+  catch (error) { setStatus($('run-status'), `Не удалось сохранить число страниц: ${error.message || String(error)}`, 'error'); }
+});
 $('period-start-date').addEventListener('change', refreshPeriodControls);
 $('period-end-date').addEventListener('change', refreshPeriodControls);
 
@@ -1544,6 +1563,9 @@ function createReportHtml(report) {
       ? `не передан: нет документированных значений lr для ${escapeHtml(resultLanguageFilter.unsupported.join(', '))}; языки результатов определяются Google автоматически`
       : 'не задан; языки результатов определяются Google автоматически';
   const periodSelection = report.periodSelection || {};
+  const queryModeSummary = report.queryMode === 'custom-one-off'
+    ? `<br><b>Тип запуска:</b> Быстрый пользовательский запрос (не сохранён в профиле)<br><b>Пользовательский запрос:</b> ${escapeHtml(report.customQuery || '')}`
+    : `<br><b>Тип запуска:</b> Запросы из выбранного профиля`;
   const reportId = String(report.reportId || `grm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
   const excludedDomainsMetadata = escapeHtml(JSON.stringify(domainFilter.excludedDomainList || []));
   const periodMetadata = `<meta name="google-region-monitor:period-type" content="${escapeHtml(periodSelection.type || 'relative')}"><meta name="google-region-monitor:period-value" content="${escapeHtml(periodSelection.value || '')}"><meta name="google-region-monitor:period-start" content="${escapeHtml(periodSelection.startDate || '')}"><meta name="google-region-monitor:period-end" content="${escapeHtml(periodSelection.endDate || '')}"><meta name="google-region-monitor:report-id" content="${escapeHtml(reportId)}"><meta name="google-region-monitor:goto-resolved" content="${Number(gotoResolution.resolved || 0)}"><meta name="google-region-monitor:goto-total" content="${Number(gotoResolution.total || 0)}"><meta name="google-region-monitor:excluded-domains" content="${excludedDomainsMetadata}">`;
@@ -1552,7 +1574,7 @@ function createReportHtml(report) {
 <style>
 :root{font-family:Arial,Helvetica,sans-serif;color:#202124;background:#f7f8fa}body{margin:0;padding:28px;max-width:1100px;margin-inline:auto}header{padding:22px;background:#fff;border:1px solid #e3e6eb;border-radius:14px;margin-bottom:22px}h1{font-size:24px;margin:0 0 10px}h2{font-size:19px;margin:0 0 14px}h3{font-size:15px;margin:6px 0}p{line-height:1.5}.meta,.url{font-size:12px;color:#687078;overflow-wrap:anywhere}.url-hint{margin-top:4px;color:#7a5a16;font-size:11px}.query{padding:18px;background:#fff;border:1px solid #e3e6eb;border-radius:14px;margin:16px 0}.page{border-top:1px solid #e9ecef;padding-top:12px;margin-top:14px}.result{padding:12px 0;border-top:1px dashed #e5e8ec}.result:first-of-type{border-top:0}.result-number{font-size:11px;color:#687078}.result a{color:#1558b0;text-decoration:none}.result a:hover{text-decoration:underline}.result p{margin:7px 0}.warning{color:#a50e0e;background:#fce8e6;padding:10px;border-radius:8px}.filter-summary{padding:10px 12px;background:#f1f5fb;border-radius:8px;font-size:12px}.filter-summary.warning{color:#8b1e1e;background:#fce8e6}.hidden-results{margin:18px 0;padding:14px 16px;background:#fff;border:1px solid #e3e6eb;border-radius:12px}.hidden-results summary,.page-statistics summary{cursor:pointer;font-weight:700;color:#3c4043}.page-statistics{margin:12px 0;padding:12px 14px;background:#fff;border:1px solid #e3e6eb;border-radius:10px;font-size:12px}.page-statistics-table-wrap{overflow-x:auto}.page-statistics table{width:100%;border-collapse:collapse;margin-top:10px}.page-statistics th,.page-statistics td{padding:7px 9px;border-top:1px solid #e9ecef;text-align:left;vertical-align:top}.page-statistics th{white-space:nowrap;color:#5f6368}.hidden-intro{font-size:12px;color:#687078}.hidden-result{padding:12px 0;border-top:1px dashed #e5e8ec}.exclusion-reason{padding:9px 11px;background:#fff7e6;border-radius:7px;font-size:12px}footer{color:#687078;font-size:11px;margin-top:20px}@media print{body{padding:0;background:#fff}.query,header{break-inside:avoid}}
 </style></head><body>
-<header><h1>Отчёт мониторинга Google</h1><p><b>Профиль:</b> ${escapeHtml(report.profile.name)}<br><b>Язык интерфейса Google (hl):</b> ${escapeHtml(report.profile.interfaceLang || 'не задан')}<br><b>Языки результатов в профиле:</b> ${escapeHtml(report.profile.resultLangs || 'не заданы')}<br><b>Фактический фильтр результатов (lr):</b> ${resultLanguageFilterSummary}<br><b>Регион (gl):</b> ${escapeHtml(report.profile.region || 'по умолчанию')}<br><b>Передача настроек:</b> язык интерфейса и регион передаются в ссылке поиска; фильтр lr добавляется только для документированных Google языковых кодов<br><b>Похожие результаты:</b> ${report.searchBackend === '2captcha' ? 'параметр filter=0 не используется в Google Search API' : report.searchBackend === '2captcha-scrape' ? 'параметр filter=0 передаётся в URL Google' : 'запрошено включение (filter=0)'}<br><b>Период:</b> ${escapeHtml(report.periodLabel)}<br><b>Источник выдачи:</b> ${report.searchBackend === '2captcha' ? '2Captcha Google Search API' : report.searchBackend === '2captcha-scrape' ? '2Captcha Scrape (HTML постранично)' : 'Браузер пользователя'}<br><b>Минимальный интервал Google:</b> ${report.searchBackend.startsWith('2captcha') ? `не применяется; максимум ${Number(report.twoCaptchaMaxConcurrentTasks || 1)} одновременных заданий` : `${Number(report.googleSearchMinIntervalSeconds ?? 2)} сек.`}<br><b>Создан:</b> ${escapeHtml(report.createdAt)}<br><b>Выбрано запросов:</b> ${report.selectedQueryCount || report.queries.length}<br><b>Запросов начато:</b> ${Number(report.startedQueryCount ?? report.queries.length)}<br><b>Статус:</b> ${report.stoppedByUser ? 'Остановлен пользователем; включены уже собранные результаты' : report.googleBlocked ? 'Google ограничил запросы; сохранены ранее собранные результаты' : 'Завершён'}</p>${resultsSummary}${pageStatsSummary}${pageStatsDetails}${domainFilterSummary}${filterSummary}${gotoSummary}</header>
+<header><h1>Отчёт мониторинга Google</h1><p><b>Профиль:</b> ${escapeHtml(report.profile.name)}${queryModeSummary}<br><b>Язык интерфейса Google (hl):</b> ${escapeHtml(report.profile.interfaceLang || 'не задан')}<br><b>Языки результатов в профиле:</b> ${escapeHtml(report.profile.resultLangs || 'не заданы')}<br><b>Фактический фильтр результатов (lr):</b> ${resultLanguageFilterSummary}<br><b>Регион (gl):</b> ${escapeHtml(report.profile.region || 'по умолчанию')}<br><b>Передача настроек:</b> язык интерфейса и регион передаются в ссылке поиска; фильтр lr добавляется только для документированных Google языковых кодов<br><b>Похожие результаты:</b> ${report.searchBackend === '2captcha' ? 'параметр filter=0 не используется в Google Search API' : report.searchBackend === '2captcha-scrape' ? 'параметр filter=0 передаётся в URL Google' : 'запрошено включение (filter=0)'}<br><b>Период:</b> ${escapeHtml(report.periodLabel)}<br><b>Источник выдачи:</b> ${report.searchBackend === '2captcha' ? '2Captcha Google Search API' : report.searchBackend === '2captcha-scrape' ? '2Captcha Scrape (HTML постранично)' : 'Браузер пользователя'}<br><b>Минимальный интервал Google:</b> ${report.searchBackend.startsWith('2captcha') ? `не применяется; максимум ${Number(report.twoCaptchaMaxConcurrentTasks || 1)} одновременных заданий` : `${Number(report.googleSearchMinIntervalSeconds ?? 2)} сек.`}<br><b>Создан:</b> ${escapeHtml(report.createdAt)}<br><b>Выбрано запросов:</b> ${report.selectedQueryCount || report.queries.length}<br><b>Запросов начато:</b> ${Number(report.startedQueryCount ?? report.queries.length)}<br><b>Статус:</b> ${report.stoppedByUser ? 'Остановлен пользователем; включены уже собранные результаты' : report.googleBlocked ? 'Google ограничил запросы; сохранены ранее собранные результаты' : 'Завершён'}</p>${resultsSummary}${pageStatsSummary}${pageStatsDetails}${domainFilterSummary}${filterSummary}${gotoSummary}</header>
 ${rows}
 ${hiddenSection}
 <footer>Отчёт создан расширением Google Region Monitor. Ссылки на результаты открываются в новых вкладках.</footer>${createReportGoogleGotoResolverScript(gotoResolution.resolved, gotoResolution.total, domainFilter.excludedDomainList || [])}</body></html>`;
@@ -1870,30 +1892,11 @@ async function filterReportLinksByRegionWithChatGPT(report, profile) {
   }
 }
 
-async function loadRegionChatGPTFilterSetting() {
-  const stored = await chrome.storage.local.get({ [REGION_CHATGPT_FILTER_SETTING]: true });
-  $('chatgpt-region-filter-enabled').checked = stored[REGION_CHATGPT_FILTER_SETTING] !== false;
-  const reasoning = await chrome.storage.local.get({
-    [REGION_CHATGPT_REASONING_SETTING]: false,
-    [REGION_CHATGPT_REASONING_EFFORT_SETTING]: 'medium'
-  });
-  $('chatgpt-region-reasoning-enabled').checked = reasoning[REGION_CHATGPT_REASONING_SETTING] === true;
-  $('chatgpt-region-reasoning-effort').value = ['low', 'medium', 'high', 'xhigh'].includes(reasoning[REGION_CHATGPT_REASONING_EFFORT_SETTING])
-    ? reasoning[REGION_CHATGPT_REASONING_EFFORT_SETTING]
-    : 'medium';
-  $('chatgpt-region-reasoning-effort').disabled = !$('chatgpt-region-reasoning-enabled').checked;
-}
-
 function normalizeGoogleSearchMinInterval(value) {
   if (String(value ?? '').trim() === '') return 2;
   const parsed = Number(value);
   if (!Number.isFinite(parsed)) return 2;
   return Math.max(0, Math.min(600, Math.floor(parsed)));
-}
-
-async function loadGoogleSearchMinIntervalSetting() {
-  const stored = await chrome.storage.local.get({ [GOOGLE_SEARCH_MIN_INTERVAL_SETTING]: 2 });
-  $('google-search-min-interval-seconds').value = String(normalizeGoogleSearchMinInterval(stored[GOOGLE_SEARCH_MIN_INTERVAL_SETTING]));
 }
 
 $('google-search-min-interval-seconds').addEventListener('change', async (event) => {
@@ -1923,7 +1926,7 @@ $('chatgpt-region-filter-enabled').addEventListener('change', async (event) => {
 
 $('chatgpt-region-reasoning-enabled').addEventListener('change', async (event) => {
   const enabled = !!event.target.checked;
-  $('chatgpt-region-reasoning-effort').disabled = !enabled;
+  syncRemoteMonitorSettingControls();
   try {
     await chrome.storage.local.set({ [REGION_CHATGPT_REASONING_SETTING]: enabled });
     addLog(enabled
@@ -1931,7 +1934,7 @@ $('chatgpt-region-reasoning-enabled').addEventListener('change', async (event) =
       : 'Автоматическая настройка режима размышления ChatGPT отключена.');
   } catch (error) {
     event.target.checked = !enabled;
-    $('chatgpt-region-reasoning-effort').disabled = !event.target.checked;
+    syncRemoteMonitorSettingControls();
     setStatus($('run-status'), `Не удалось сохранить настройку режима размышления: ${error.message || String(error)}`, 'error');
   }
 });
@@ -1959,23 +1962,122 @@ function normalizeTwoCaptchaConcurrency(value) {
   return Math.max(1, Math.min(TWO_CAPTCHA_MAX_CONCURRENCY, Math.round(parsed)));
 }
 
-async function loadSearchBackendSettings() {
+function hasRemoteMonitorSetting(key) {
+  return Object.prototype.hasOwnProperty.call(remoteMonitorSettings || {}, key);
+}
+
+function syncRemoteMonitorSettingControls() {
+  const managed = (key) => hasRemoteMonitorSetting(key);
+  const controls = [
+    ['searchBackend', 'search-backend'],
+    ['twoCaptchaMaxConcurrentTasks', 'two-captcha-max-concurrent-tasks'],
+    ['period', 'period'],
+    ['maxPages', 'max-pages'],
+    ['googleSearchMinIntervalSeconds', 'google-search-min-interval-seconds'],
+    ['chatGPTRegionFilterEnabled', 'chatgpt-region-filter-enabled'],
+    ['chatGPTReasoningEnabled', 'chatgpt-region-reasoning-enabled']
+  ];
+  controls.forEach(([key, id]) => { if ($(id)) $(id).disabled = isRunning || managed(key); });
+  const periodManaged = managed('period');
+  $('period-start-date').disabled = isRunning || periodManaged;
+  $('period-end-date').disabled = isRunning || periodManaged;
+  $('chatgpt-region-reasoning-effort').disabled = isRunning
+    || ! $('chatgpt-region-reasoning-enabled').checked
+    || managed('chatGPTReasoningEffort');
+}
+
+function renderRemoteMonitorSettingsStatus(errorMessage = '') {
+  const container = $('monitor-remote-settings');
+  const heading = $('monitor-remote-settings-heading');
+  const status = $('monitor-remote-settings-status');
+  if (!container || !status) return;
+  container.classList.toggle('is-error', !!errorMessage);
+  if (errorMessage) {
+    if (heading) heading.textContent = 'Ошибка общих настроек';
+    status.textContent = `${errorMessage} Предыдущие применённые настройки сохранены.`;
+    container.hidden = false;
+    return;
+  }
+  const count = Object.keys(remoteMonitorSettings || {}).length;
+  if (!count) {
+    container.hidden = true;
+    status.textContent = '';
+    return;
+  }
+  if (heading) heading.textContent = 'Общие настройки мониторинга';
+  status.textContent = `${count} параметр(а) заданы сопровождающим в GitHub Release${remoteMonitorSettingsVersion ? ` v${remoteMonitorSettingsVersion}` : ''}. Эти поля заблокированы от локального изменения. API-ключ 2Captcha по-прежнему хранится отдельно на устройстве каждого пользователя.`;
+  container.hidden = false;
+}
+
+async function loadMonitorSettingsFromStorage({ loadApiKey = true } = {}) {
   const stored = await chrome.storage.local.get({
+    [REGION_CHATGPT_FILTER_SETTING]: true,
+    [REGION_CHATGPT_REASONING_SETTING]: false,
+    [REGION_CHATGPT_REASONING_EFFORT_SETTING]: 'medium',
+    [GOOGLE_SEARCH_MIN_INTERVAL_SETTING]: 2,
     [SEARCH_BACKEND_SETTING]: 'browser',
     [TWO_CAPTCHA_KEY_SETTING]: '',
     [TWO_CAPTCHA_CONCURRENCY_SETTING]: TWO_CAPTCHA_DEFAULT_CONCURRENCY,
-    twoCaptchaLastReportStats: null
+    [MONITOR_PERIOD_SETTING]: 'd',
+    [MONITOR_MAX_PAGES_SETTING]: 3,
+    twoCaptchaLastReportStats: null,
+    [REMOTE_MONITOR_SETTINGS_STORAGE_KEY]: {},
+    [REMOTE_MONITOR_SETTINGS_VERSION_STORAGE_KEY]: ''
   });
-  $('search-backend').value = ['2captcha', '2captcha-scrape'].includes(stored[SEARCH_BACKEND_SETTING]) ? stored[SEARCH_BACKEND_SETTING] : 'browser';
-  $('two-captcha-api-key').value = stored[TWO_CAPTCHA_KEY_SETTING] || '';
-  twoCaptchaMaxConcurrentTasks = normalizeTwoCaptchaConcurrency(stored[TWO_CAPTCHA_CONCURRENCY_SETTING]);
+  const validation = validateRemoteMonitorSettings(stored[REMOTE_MONITOR_SETTINGS_STORAGE_KEY] || {});
+  remoteMonitorSettings = validation.ok ? validation.settings : {};
+  remoteMonitorSettingsVersion = Object.keys(remoteMonitorSettings).length
+    ? String(stored[REMOTE_MONITOR_SETTINGS_VERSION_STORAGE_KEY] || '')
+    : '';
+
+  const validBackends = ['browser', '2captcha', '2captcha-scrape'];
+  const backend = hasRemoteMonitorSetting('searchBackend')
+    ? remoteMonitorSettings.searchBackend
+    : (validBackends.includes(stored[SEARCH_BACKEND_SETTING]) ? stored[SEARCH_BACKEND_SETTING] : 'browser');
+  $('search-backend').value = backend;
+
+  const concurrencyValue = hasRemoteMonitorSetting('twoCaptchaMaxConcurrentTasks')
+    ? remoteMonitorSettings.twoCaptchaMaxConcurrentTasks
+    : stored[TWO_CAPTCHA_CONCURRENCY_SETTING];
+  twoCaptchaMaxConcurrentTasks = normalizeTwoCaptchaConcurrency(concurrencyValue);
   $('two-captcha-max-concurrent-tasks').value = String(twoCaptchaMaxConcurrentTasks);
-  $('two-captcha-settings').hidden = !$('search-backend').value.startsWith('2captcha');
+
+  const periodValue = hasRemoteMonitorSetting('period')
+    ? remoteMonitorSettings.period
+    : stored[MONITOR_PERIOD_SETTING];
+  $('period').value = ['h', 'd', 'w', 'm', 'y', 'all', 'custom'].includes(periodValue) ? periodValue : 'd';
+  const pagesValue = hasRemoteMonitorSetting('maxPages')
+    ? remoteMonitorSettings.maxPages
+    : stored[MONITOR_MAX_PAGES_SETTING];
+  $('max-pages').value = String([1, 2, 3, 5, 10].includes(Number(pagesValue)) ? Number(pagesValue) : 3);
+
+  const intervalValue = hasRemoteMonitorSetting('googleSearchMinIntervalSeconds')
+    ? remoteMonitorSettings.googleSearchMinIntervalSeconds
+    : stored[GOOGLE_SEARCH_MIN_INTERVAL_SETTING];
+  $('google-search-min-interval-seconds').value = String(normalizeGoogleSearchMinInterval(intervalValue));
+
+  $('chatgpt-region-filter-enabled').checked = hasRemoteMonitorSetting('chatGPTRegionFilterEnabled')
+    ? remoteMonitorSettings.chatGPTRegionFilterEnabled
+    : stored[REGION_CHATGPT_FILTER_SETTING] !== false;
+  $('chatgpt-region-reasoning-enabled').checked = hasRemoteMonitorSetting('chatGPTReasoningEnabled')
+    ? remoteMonitorSettings.chatGPTReasoningEnabled
+    : stored[REGION_CHATGPT_REASONING_SETTING] === true;
+  const effort = hasRemoteMonitorSetting('chatGPTReasoningEffort')
+    ? remoteMonitorSettings.chatGPTReasoningEffort
+    : stored[REGION_CHATGPT_REASONING_EFFORT_SETTING];
+  $('chatgpt-region-reasoning-effort').value = ['low', 'medium', 'high', 'xhigh'].includes(effort) ? effort : 'medium';
+
+  if (loadApiKey) $('two-captcha-api-key').value = stored[TWO_CAPTCHA_KEY_SETTING] || '';
+  $('two-captcha-settings').hidden = !backend.startsWith('2captcha');
   renderTwoCaptchaStats(stored.twoCaptchaLastReportStats || null);
   $('two-captcha-stats-updated').textContent = stored[TWO_CAPTCHA_KEY_SETTING]
     ? 'Статистика загружена из локального кэша. Для обновления баланса нажмите кнопку.'
     : 'Статистика ещё не загружена.';
+  refreshPeriodControls();
+  syncRemoteMonitorSettingControls();
+  renderRemoteMonitorSettingsStatus();
 }
+
 $('search-backend').addEventListener('change', async (event) => {
   const backend = ['2captcha', '2captcha-scrape'].includes(event.target.value) ? event.target.value : 'browser';
   $('two-captcha-settings').hidden = !backend.startsWith('2captcha');
@@ -2813,6 +2915,7 @@ async function searchGoogleVia2CaptchaScrape(url, apiKey, maxPages, apiLog = [])
       url: pageUrl.toString(),
       startedAt: new Date().toISOString(),
       responseId: '',
+      responseIds: [],
       retryCount: 0,
       pageStart: pageNumber,
       pageEnd: pageNumber,
@@ -2836,11 +2939,32 @@ async function searchGoogleVia2CaptchaScrape(url, apiKey, maxPages, apiLog = [])
 
   function getResponseId(response, payload, taskMeta) {
     if (taskMeta.responseId) return;
+    let responseId = '';
     try {
       const debug = JSON.parse(response.headers?.get?.('x-debug') || '{}');
-      if (typeof debug.response_id === 'string') taskMeta.responseId = debug.response_id;
+      if (typeof debug.response_id === 'string') responseId = debug.response_id;
     } catch (_) { /* CORS may hide the diagnostic header. */ }
-    if (!taskMeta.responseId && typeof payload?.response_id === 'string') taskMeta.responseId = payload.response_id;
+    if (!responseId && typeof payload?.response_id === 'string') responseId = payload.response_id;
+    if (responseId) {
+      taskMeta.responseId = responseId;
+      if (!Array.isArray(taskMeta.responseIds)) taskMeta.responseIds = [];
+      if (!taskMeta.responseIds.includes(responseId)) taskMeta.responseIds.push(responseId);
+    }
+  }
+
+  const SCRAPE_CREATE_REQUEST_TIMEOUT_MS = 45000;
+  const SCRAPE_POLL_REQUEST_TIMEOUT_MS = 20000;
+  const SCRAPE_MAX_POLL_ATTEMPTS = 80; // Up to four minutes at the normal three-second polling interval.
+  const SCRAPE_MAX_TRANSIENT_POLL_FAILURES = 8;
+  const SCRAPE_MAX_PAGE_RETRIES = 2;
+
+  function getScrapeRequestTimeoutSignal(timeoutMs) {
+    if (typeof AbortSignal === 'undefined' || typeof AbortSignal.timeout !== 'function') return undefined;
+    return AbortSignal.timeout(timeoutMs);
+  }
+
+  function isTimeoutError(error) {
+    return error?.name === 'TimeoutError' || error?.name === 'AbortError';
   }
 
   async function readApiResponse(response, taskMeta, endpoint) {
@@ -2875,7 +2999,15 @@ async function searchGoogleVia2CaptchaScrape(url, apiKey, maxPages, apiLog = [])
       throw error;
     }
     if (payload?.status === 'error') {
-      const error = new Error(`Scrape не смог загрузить страницу: ${payload.error || 'неизвестная ошибка'}`);
+      taskMeta.status = 'error';
+      const targetHttpCode = Number.isFinite(Number(payload.http_code)) ? Number(payload.http_code) : null;
+      if (targetHttpCode !== null) taskMeta.targetHttpCode = targetHttpCode;
+      const error = new Error(`Scrape не смог загрузить страницу: ${payload.error || 'неизвестная ошибка'}${targetHttpCode !== null ? ` (HTTP Google ${targetHttpCode})` : ''}`);
+      // A completed scrape with a network error or target 5xx is safe to retry:
+      // the previous task has already finished and its result is terminal.
+      error.retryableScrapeTask = endpoint.includes('/tasks/result/')
+        && (targetHttpCode === 0 || targetHttpCode === 408 || (targetHttpCode >= 500 && targetHttpCode <= 599));
+      error.targetHttpCode = targetHttpCode;
       error.taskMeta = taskMeta;
       throw error;
     }
@@ -2887,7 +3019,7 @@ async function searchGoogleVia2CaptchaScrape(url, apiKey, maxPages, apiLog = [])
     return { pending: false, payload };
   }
 
-  async function performScrape(pageNumber, pageUrl, taskMeta) {
+  async function performScrapeAttempt(pageNumber, pageUrl, taskMeta) {
     const endpoint = '/tasks/request';
     const requestUrl = `https://scraper.2captcha.com${endpoint}`;
     const body = {
@@ -2925,16 +3057,22 @@ async function searchGoogleVia2CaptchaScrape(url, apiKey, maxPages, apiLog = [])
         });
         let response;
         try {
+          const timeoutSignal = getScrapeRequestTimeoutSignal(SCRAPE_CREATE_REQUEST_TIMEOUT_MS);
           response = await fetch(requestUrl, {
             method: 'POST',
             headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json', Accept: 'application/json' },
-            body: JSON.stringify(body)
+            body: JSON.stringify(body),
+            ...(timeoutSignal ? { signal: timeoutSignal } : {})
           });
         } catch (cause) {
           // A lost POST response is ambiguous: the service may already have created
-          // a paid task. Do not retry POST on a network error and risk duplicates.
-          recordApiLog({ type: 'network_error', endpoint: requestUrl, method: 'POST', message: cause?.message || String(cause) });
-          const error = new Error(`Не удалось связаться с 2Captcha Scrape: ${cause?.message || String(cause)}. Повтор POST отключён, чтобы не создать платный дубликат.`);
+          // a paid task. Do not retry POST on a network error or timeout and risk duplicates.
+          const timedOut = isTimeoutError(cause);
+          const message = timedOut
+            ? `не получен ответ за ${Math.round(SCRAPE_CREATE_REQUEST_TIMEOUT_MS / 1000)} секунд`
+            : (cause?.message || String(cause));
+          recordApiLog({ type: timedOut ? 'request_timeout' : 'network_error', endpoint: requestUrl, method: 'POST', timeoutMs: timedOut ? SCRAPE_CREATE_REQUEST_TIMEOUT_MS : undefined, message });
+          const error = new Error(`Не удалось получить ответ от 2Captcha Scrape: ${message}. Задание могло быть принято сервисом, поэтому повтор POST отключён во избежание платного дубликата.`);
           error.taskMeta = taskMeta;
           throw error;
         }
@@ -2971,25 +3109,36 @@ async function searchGoogleVia2CaptchaScrape(url, apiKey, maxPages, apiLog = [])
         }
         let completed = false;
         let transientPollFailures = 0;
-        for (let attempt = 0; attempt < 40; attempt++) {
+        for (let attempt = 0; attempt < SCRAPE_MAX_POLL_ATTEMPTS; attempt++) {
           if (typeof stopRequested !== 'undefined' && stopRequested) break;
-          await new Promise((resolve) => setTimeout(resolve, 3000));
+          const initialPollStaggerMs = 3000 + ((pageNumber - 1) % Math.max(1, twoCaptchaMaxConcurrentTasks)) * 250;
+          await new Promise((resolve) => setTimeout(resolve, attempt === 0 ? initialPollStaggerMs : 3000));
           const pollUrl = `https://scraper.2captcha.com/tasks/result/${encodeURIComponent(taskMeta.responseId)}`;
           recordApiLog({ type: 'request', endpoint: pollUrl, method: 'GET', headers: { Accept: 'application/json' } });
           let pollResponse;
           try {
-            pollResponse = await fetch(pollUrl, { method: 'GET', headers: { Accept: 'application/json' } });
+            const timeoutSignal = getScrapeRequestTimeoutSignal(SCRAPE_POLL_REQUEST_TIMEOUT_MS);
+            pollResponse = await fetch(pollUrl, {
+              method: 'GET',
+              headers: { Accept: 'application/json' },
+              ...(timeoutSignal ? { signal: timeoutSignal } : {})
+            });
           } catch (cause) {
-            recordApiLog({ type: 'network_error', endpoint: pollUrl, method: 'GET', message: cause?.message || String(cause) });
-            if (transientPollFailures < 5) {
+            const timedOut = isTimeoutError(cause);
+            recordApiLog({
+              type: timedOut ? 'request_timeout' : 'network_error', endpoint: pollUrl, method: 'GET',
+              timeoutMs: timedOut ? SCRAPE_POLL_REQUEST_TIMEOUT_MS : undefined,
+              message: cause?.message || String(cause)
+            });
+            if (transientPollFailures < SCRAPE_MAX_TRANSIENT_POLL_FAILURES) {
               transientPollFailures++;
               const delayMs = Math.min(15000, 2000 * (2 ** (transientPollFailures - 1)));
-              recordApiLog({ type: 'retry', endpoint: pollUrl, reason: 'Сетевая ошибка при опросе результата', attempt: transientPollFailures, delayMs });
+              recordApiLog({ type: 'retry', endpoint: pollUrl, reason: timedOut ? 'Таймаут сетевого запроса при опросе результата' : 'Сетевая ошибка при опросе результата', attempt: transientPollFailures, delayMs });
               await new Promise((resolve) => setTimeout(resolve, delayMs));
               attempt--;
               continue;
             }
-            const error = new Error(`Не удалось получить результат Scrape: ${cause?.message || String(cause)}`);
+            const error = new Error(`Не удалось получить результат Scrape после ${SCRAPE_MAX_TRANSIENT_POLL_FAILURES} временных сетевых ошибок: ${cause?.message || String(cause)}`);
             error.taskMeta = taskMeta;
             throw error;
           }
@@ -2997,12 +3146,21 @@ async function searchGoogleVia2CaptchaScrape(url, apiKey, maxPages, apiLog = [])
           try {
             result = await readApiResponse(pollResponse, taskMeta, pollUrl);
           } catch (error) {
-            if ([429, 500, 502, 503, 504].includes(error.httpStatus) && transientPollFailures < 5) {
+            const retryableHttpStatus = [429, 500, 502, 503, 504].includes(error.httpStatus);
+            const responseReadNetworkError = !Number.isInteger(error.httpStatus)
+              && (isTimeoutError(error) || error?.name === 'TypeError');
+            if ((retryableHttpStatus || responseReadNetworkError)
+              && transientPollFailures < SCRAPE_MAX_TRANSIENT_POLL_FAILURES) {
               transientPollFailures++;
-              const delayMs = retryDelayMs(pollResponse, transientPollFailures - 1);
+              const delayMs = retryableHttpStatus
+                ? retryDelayMs(pollResponse, transientPollFailures - 1)
+                : Math.min(15000, 2000 * (2 ** (transientPollFailures - 1)));
+              const retryReason = retryableHttpStatus
+                ? `HTTP ${error.httpStatus} при опросе результата`
+                : 'Сетевая ошибка или таймаут при чтении ответа опроса результата';
               recordApiLog({
                 type: 'retry', endpoint: pollUrl,
-                reason: `HTTP ${error.httpStatus} при опросе результата`,
+                reason: retryReason,
                 attempt: transientPollFailures,
                 delayMs,
                 retryAfter: pollResponse.headers?.get?.('Retry-After') || null
@@ -3025,6 +3183,13 @@ async function searchGoogleVia2CaptchaScrape(url, apiKey, maxPages, apiLog = [])
       const payload = result.payload;
       taskMeta.status = String(payload.status || '');
       taskMeta.targetHttpCode = Number.isFinite(Number(payload.http_code)) ? Number(payload.http_code) : null;
+      if (taskMeta.targetHttpCode === 0 || taskMeta.targetHttpCode === 408 || (taskMeta.targetHttpCode >= 500 && taskMeta.targetHttpCode <= 599)) {
+        const error = new Error(`Google временно не загрузил страницу ${pageNumber}: HTTP ${taskMeta.targetHttpCode}.`);
+        error.retryableScrapeTask = true;
+        error.targetHttpCode = taskMeta.targetHttpCode;
+        error.taskMeta = taskMeta;
+        throw error;
+      }
       const html = typeof payload.body === 'string' ? payload.body : '';
       if (!html.trim()) {
         const error = new Error(`Scrape страницы ${pageNumber} вернул пустое поле body.`);
@@ -3034,6 +3199,35 @@ async function searchGoogleVia2CaptchaScrape(url, apiKey, maxPages, apiLog = [])
       taskMeta.htmlPagesReceived = 1;
       return { payload, html };
     }, () => typeof stopRequested !== 'undefined' && stopRequested);
+  }
+
+  async function performScrape(pageNumber, pageUrl, taskMeta) {
+    for (let attempt = 0; attempt <= SCRAPE_MAX_PAGE_RETRIES; attempt++) {
+      try {
+        return await performScrapeAttempt(pageNumber, pageUrl, taskMeta);
+      } catch (error) {
+        const shouldRetry = Boolean(error?.retryableScrapeTask)
+          && attempt < SCRAPE_MAX_PAGE_RETRIES
+          && !(typeof stopRequested !== 'undefined' && stopRequested);
+        if (!shouldRetry) throw error;
+
+        const failedResponseId = taskMeta.responseId;
+        const delayMs = 3000 * (2 ** attempt);
+        taskMeta.retryCount++;
+        recordApiLog({
+          type: 'retry',
+          endpoint: 'https://scraper.2captcha.com/tasks/request',
+          reason: `Временная ошибка загрузки страницы ${pageNumber}: ${error.message || String(error)}`,
+          page: pageNumber,
+          attempt: attempt + 1,
+          delayMs,
+          previousResponseId: failedResponseId || null
+        });
+        taskMeta.responseId = '';
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
+    }
+    throw new Error(`Не удалось загрузить страницу ${pageNumber} после повторных попыток Scrape.`);
   }
 
   function extractResultsFromHtml(html, pageUrl) {
@@ -3181,6 +3375,16 @@ async function searchGoogleVia2CaptchaScrape(url, apiKey, maxPages, apiLog = [])
   };
 }
 
+function buildMonitorReportQueryList(profile, selectedBoxes, customQuery = null) {
+  if (customQuery !== null) {
+    const normalizedQuery = String(customQuery).replace(/\s+/g, ' ').trim();
+    return normalizedQuery ? [normalizedQuery] : [];
+  }
+  return (Array.isArray(selectedBoxes) ? selectedBoxes : [])
+    .map((box) => profile?.queries?.[Number(box.dataset.queryIndex)])
+    .filter((query) => typeof query === 'string' && query.trim());
+}
+
 $('stop-monitor').addEventListener('click', () => {
   if (!isRunning || stopRequested) return;
   stopRequested = true;
@@ -3190,8 +3394,10 @@ $('stop-monitor').addEventListener('click', () => {
   addLog('Получена команда остановки. Текущая незавершённая страница не будет добавлена в отчёт.');
 });
 
-$('run-report').addEventListener('click', async () => {
+async function runMonitorReport(options = {}) {
   if (isRunning) return;
+  const isCustomQuery = Object.prototype.hasOwnProperty.call(options, 'customQuery');
+  const customQuery = isCustomQuery ? String(options.customQuery ?? '').replace(/\s+/g, ' ').trim() : null;
 
   // Snapshot the exact profile selected in the Monitoring tab. Never fall back
   // to the profile selected on the Profiles tab or to a stale in-memory key.
@@ -3202,24 +3408,29 @@ $('run-report').addEventListener('click', async () => {
     return;
   }
   const queryContainer = $('monitor-query-list');
-  if (queryContainer.dataset.profileKey !== selectedKey) {
+  if (!isCustomQuery && queryContainer.dataset.profileKey !== selectedKey) {
     renderMonitorQueries(selectedKey);
     setStatus($('run-status'), 'Список запросов обновлён для выбранного профиля. Проверьте флажки и нажмите «Сформировать отчёт» ещё раз.', 'error');
     return;
   }
+  if (isCustomQuery && !customQuery) {
+    setStatus($('run-status'), 'Введите пользовательский поисковый запрос.', 'error');
+    $('quick-user-query').focus();
+    return;
+  }
 
   // Capture immutable profile and query selection before any async operation.
+  // The one-off query is held only in this run's local snapshot and is never
+  // written to profile state or Chrome Storage.
   const normalizedProfile = profileValues(currentProfile);
   const profile = { ...currentProfile, ...normalizedProfile, queryGroups: normalizedProfile.queryGroups.map((group) => ({ ...group, queries: [...group.queries] })), queries: [...normalizedProfile.queries] };
-  const selectedBoxes = [...queryContainer.querySelectorAll('input[type="checkbox"]:checked')];
-  if (selectedBoxes.some((box) => box.dataset.profileKey !== selectedKey)) {
+  const selectedBoxes = isCustomQuery ? [] : [...queryContainer.querySelectorAll('input[type="checkbox"]:checked')];
+  if (!isCustomQuery && selectedBoxes.some((box) => box.dataset.profileKey !== selectedKey)) {
     renderMonitorQueries(selectedKey);
     setStatus($('run-status'), 'Список запросов изменился вместе с профилем. Проверьте выбор и запустите отчёт повторно.', 'error');
     return;
   }
-  const queryList = selectedBoxes
-    .map((box) => profile.queries[Number(box.dataset.queryIndex)])
-    .filter((query) => typeof query === 'string' && query.trim());
+  const queryList = buildMonitorReportQueryList(profile, selectedBoxes, customQuery);
   if (!queryList.length) {
     setStatus($('run-status'), 'Выберите хотя бы один поисковый запрос.', 'error');
     return;
@@ -3244,7 +3455,11 @@ $('run-report').addEventListener('click', async () => {
     [TWO_CAPTCHA_KEY_SETTING]: '',
     [TWO_CAPTCHA_CONCURRENCY_SETTING]: twoCaptchaMaxConcurrentTasks
   });
-  twoCaptchaMaxConcurrentTasks = normalizeTwoCaptchaConcurrency(apiSettings[TWO_CAPTCHA_CONCURRENCY_SETTING]);
+  twoCaptchaMaxConcurrentTasks = normalizeTwoCaptchaConcurrency(
+    hasRemoteMonitorSetting('twoCaptchaMaxConcurrentTasks')
+      ? remoteMonitorSettings.twoCaptchaMaxConcurrentTasks
+      : apiSettings[TWO_CAPTCHA_CONCURRENCY_SETTING]
+  );
   $('two-captcha-max-concurrent-tasks').value = String(twoCaptchaMaxConcurrentTasks);
   const twoCaptchaApiKey = String(apiSettings[TWO_CAPTCHA_KEY_SETTING] || $('two-captcha-api-key').value || '').trim();
   if (isTwoCaptchaBackend && !twoCaptchaApiKey) {
@@ -3272,6 +3487,8 @@ $('run-report').addEventListener('click', async () => {
   } : null;
   $('download-api-log').hidden = true;
   $('run-report').disabled = true;
+  $('run-custom-query').disabled = true;
+  $('quick-user-query').disabled = true;
   $('chatgpt-region-filter-enabled').disabled = true;
   $('google-search-min-interval-seconds').disabled = true;
   $('period').disabled = true;
@@ -3280,6 +3497,7 @@ $('run-report').addEventListener('click', async () => {
   $('search-backend').disabled = true;
   $('two-captcha-api-key').disabled = true;
   $('two-captcha-max-concurrent-tasks').disabled = true;
+  $('max-pages').disabled = true;
   $('save-two-captcha-key').disabled = true;
   $('refresh-two-captcha-stats').disabled = true;
   $('chatgpt-region-reasoning-enabled').disabled = true;
@@ -3293,7 +3511,12 @@ $('run-report').addEventListener('click', async () => {
   $('progress-bar').style.width = '0%';
   setStatus($('run-status'), `Подготавливаю профиль «${profile.name}» для отчёта…`);
   addLog(`Профиль для этого запуска зафиксирован: «${profile.name}» (${selectedKey}).`);
-  addLog(`Выбрано запросов: ${queryList.length}.`);
+  if (isCustomQuery) {
+    addLog('Режим быстрого пользовательского запроса: запрос используется только в этом отчёте и не сохраняется в профиль.');
+    addLog(`Пользовательский запрос: ${customQuery}`);
+  } else {
+    addLog(`Выбрано запросов из профиля: ${queryList.length}.`);
+  }
   addLog(`Период поиска: ${periodLabel}${dateRange ? ` (фильтр Google: ${buildGoogleDateRangeFilter(dateRange)})` : ''}.`);
   addLog(`Параметры локализации Google Search: hl=${profile.interfaceLang || '—'}, gl=${profile.region || '—'}.`);
   const resultLanguageFilter = getGoogleResultLanguageFilter(profile.resultLangs);
@@ -3315,12 +3538,16 @@ $('run-report').addEventListener('click', async () => {
     twoCaptchaMaxConcurrentTasks: isTwoCaptchaBackend ? twoCaptchaMaxConcurrentTasks : null,
     createdAt: new Date().toLocaleString('ru-RU'),
     queries: [],
+    queryMode: isCustomQuery ? 'custom-one-off' : 'profile',
+    customQuery: isCustomQuery ? customQuery : null,
     selectedQueryCount: queryList.length,
     stoppedByUser: false
   };
 
   try {
-    await chrome.storage.local.set({ [GOOGLE_SEARCH_MIN_INTERVAL_SETTING]: googleSearchMinIntervalSeconds });
+    if (!hasRemoteMonitorSetting('googleSearchMinIntervalSeconds')) {
+      await chrome.storage.local.set({ [GOOGLE_SEARCH_MIN_INTERVAL_SETTING]: googleSearchMinIntervalSeconds });
+    }
     if (searchBackend === 'browser') {
       const tab = await chrome.tabs.create({ url: 'about:blank', active: true });
       tabId = tab.id;
@@ -3332,7 +3559,7 @@ $('run-report').addEventListener('click', async () => {
       addLog(`Общий лимит параллельности: ${twoCaptchaMaxConcurrentTasks} одновременных заданий 2Captcha.`);
       if (isTwoCaptchaScrape) {
         addLog('Источник выдачи: 2Captcha Scrape. Каждая страница Google загружается отдельным заданием с task_type=scrape; HTML разбирается внутри расширения.');
-        addLog(`Пагинация Scrape: ${maxPages} отдельных заданий; страницы отправляются параллельно с общим лимитом ${twoCaptchaMaxConcurrentTasks}. Параметры hl, gl, lr, tbs и filter=0 передаются в URL Google.`);
+        addLog(`Пагинация Scrape: ${maxPages} отдельных заданий; параллельно до ${twoCaptchaMaxConcurrentTasks}. Обычное ожидание результата — до 4 минут на задание (сетевые повторы могут добавить время), таймаут опроса API — 20 сек., создание задания — 45 сек.; временные ошибки загрузки страницы повторяются до 2 раз. Параметры hl, gl, lr, tbs и filter=0 передаются в URL Google.`);
       } else {
         addLog('Источник выдачи: 2Captcha Google Search API. Поиск выполняется без открытия Google в вашем браузере.');
         addLog(`Пагинация 2Captcha: одно задание на запрос, page_num=${maxPages}; URL без start. Регион и языковые фильтры берутся из профиля.`);
@@ -3385,6 +3612,8 @@ $('run-report').addEventListener('click', async () => {
               pageParameter: task.pageParameter,
               pageNum: task.pageNum,
               responseId: task.responseId,
+              responseIds: Array.isArray(task.responseIds) ? [...task.responseIds] : [],
+              retryCount: task.retryCount,
               status: task.status,
               htmlPagesReceived: task.htmlPagesReceived,
               htmlPagesParsed: task.htmlPagesParsed,
@@ -3407,7 +3636,11 @@ $('run-report').addEventListener('click', async () => {
               ? (task.pageParameter || 'scrape URL')
               : (task.pageNum === null ? 'start=10 без page_num' : `${task.pageStart > 1 ? `start=${(task.pageStart - 1) * 10}, ` : ''}page_num=${task.pageNum}`);
             const apiRangeNote = task.apiPageEnd > task.pageEnd ? `; API-диапазон ${task.pageStart}–${task.apiPageEnd}, в отчёт включается до ${task.pageEnd}` : '';
-            addLog(`  API-задание: ${rangeLabel}; ${parameterLabel}${apiRangeNote}; статус ${task.status || 'ошибка'}; HTML ${task.htmlPagesReceived}; структурированных страниц ${task.structuredPagesReceived}${task.responseId ? `; response_id=${task.responseId}` : ''}${task.error ? `; ошибка: ${task.error}` : ''}.`);
+            const retryLabel = Number(task.retryCount || 0) ? `; повторов ${Number(task.retryCount)}` : '';
+            const responseIdsLabel = Array.isArray(task.responseIds) && task.responseIds.length > 1
+              ? `; response_id попыток=${task.responseIds.join(', ')}`
+              : (task.responseId ? `; response_id=${task.responseId}` : '');
+            addLog(`  API-задание: ${rangeLabel}; ${parameterLabel}${apiRangeNote}; статус ${task.status || 'ошибка'}; HTML ${task.htmlPagesReceived}; структурированных страниц ${task.structuredPagesReceived}${retryLabel}${responseIdsLabel}${task.error ? `; ошибка: ${task.error}` : ''}.`);
           }
           if (!apiResult.pages.length) {
             addLog('  2Captcha не вернул страниц с органическими результатами.');
@@ -3624,23 +3857,30 @@ $('run-report').addEventListener('click', async () => {
     stopSignalResolver = null;
     stopSignalPromise = null;
     $('run-report').disabled = false;
-    $('chatgpt-region-filter-enabled').disabled = false;
-    $('google-search-min-interval-seconds').disabled = false;
-    $('period').disabled = false;
-    $('period-start-date').disabled = false;
-    $('period-end-date').disabled = false;
-    $('search-backend').disabled = false;
+    $('run-custom-query').disabled = false;
+    $('quick-user-query').disabled = false;
     $('two-captcha-api-key').disabled = false;
-    $('two-captcha-max-concurrent-tasks').disabled = false;
     $('save-two-captcha-key').disabled = false;
     $('refresh-two-captcha-stats').disabled = false;
-    $('chatgpt-region-reasoning-enabled').disabled = false;
-    $('chatgpt-region-reasoning-effort').disabled = !$('chatgpt-region-reasoning-enabled').checked;
+    syncRemoteMonitorSettingControls();
     $('stop-monitor').disabled = true;
     $('monitor-profile').disabled = false;
     $('select-all-queries').disabled = false;
     $('clear-queries').disabled = false;
     queryContainer.querySelectorAll('input[type="checkbox"]').forEach((box) => { box.disabled = false; });
+  }
+}
+
+$('run-report').addEventListener('click', () => {
+  runMonitorReport();
+});
+$('run-custom-query').addEventListener('click', () => {
+  runMonitorReport({ customQuery: $('quick-user-query').value });
+});
+$('quick-user-query').addEventListener('keydown', (event) => {
+  if (event.ctrlKey && event.key === 'Enter') {
+    event.preventDefault();
+    $('run-custom-query').click();
   }
 });
 
@@ -3847,10 +4087,85 @@ function renderMarkdownInto(target, markdown) {
   }
 }
 
-// Release-description markers let maintainers publish user-facing notices and
-// keep them out of the ordinary release changelog. Each block is independent.
+// Remote monitor settings are an allowlisted, validated subset of UI options.
+// Personal credentials (including the 2Captcha API key) are never accepted here.
+function validateRemoteMonitorSettings(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return { ok: false, settings: {}, error: 'GRM-SETTINGS должен содержать JSON-объект.' };
+  }
+  const validators = {
+    searchBackend: (item) => ['browser', '2captcha', '2captcha-scrape'].includes(item),
+    period: (item) => ['h', 'd', 'w', 'm', 'y', 'all'].includes(item),
+    maxPages: (item) => Number.isInteger(item) && [1, 2, 3, 5, 10].includes(item),
+    googleSearchMinIntervalSeconds: (item) => Number.isInteger(item) && item >= 0 && item <= 600,
+    twoCaptchaMaxConcurrentTasks: (item) => Number.isInteger(item) && item >= 1 && item <= 10,
+    chatGPTRegionFilterEnabled: (item) => typeof item === 'boolean',
+    chatGPTReasoningEnabled: (item) => typeof item === 'boolean',
+    chatGPTReasoningEffort: (item) => ['low', 'medium', 'high', 'xhigh'].includes(item)
+  };
+  const settings = {};
+  const errors = [];
+  for (const [key, item] of Object.entries(value)) {
+    if (!Object.prototype.hasOwnProperty.call(validators, key)) {
+      errors.push(`неизвестный параметр «${key}»`);
+    } else if (!validators[key](item)) {
+      errors.push(`недопустимое значение параметра «${key}»`);
+    } else {
+      settings[key] = item;
+    }
+  }
+  return errors.length
+    ? { ok: false, settings: {}, error: `Некорректный блок GRM-SETTINGS: ${errors.join('; ')}.` }
+    : { ok: true, settings, error: '' };
+}
+
+async function applyRemoteMonitorSettings(settings, version = '') {
+  const validation = validateRemoteMonitorSettings(settings || {});
+  if (!validation.ok) throw new Error(validation.error);
+  const nextSettings = validation.settings;
+  const nextVersion = Object.keys(nextSettings).length ? String(version || '') : '';
+  await chrome.storage.local.set({
+    [REMOTE_MONITOR_SETTINGS_STORAGE_KEY]: nextSettings,
+    [REMOTE_MONITOR_SETTINGS_VERSION_STORAGE_KEY]: nextVersion
+  });
+  remoteMonitorSettings = nextSettings;
+  remoteMonitorSettingsVersion = nextVersion;
+  await loadMonitorSettingsFromStorage({ loadApiKey: false });
+}
+
+// Release-description markers publish notices and shared settings independently
+// from ordinary release notes; malformed blocks remain visible for maintainers.
 function extractReleaseAnnouncements(markdown) {
-  const source = String(markdown || '').replace(/\r\n?/g, '\n');
+  let source = String(markdown || '').replace(/\r\n?/g, '\n');
+  let settingsBlockFound = false;
+  let settings = null;
+  let settingsError = '';
+  const settingsStarts = [...source.matchAll(/<!--[\t ]*GRM-SETTINGS[\t ]*-->/gi)];
+  const settingsEnds = [...source.matchAll(/<!--[\t ]*\/GRM-SETTINGS[\t ]*-->/gi)];
+  if (settingsStarts.length || settingsEnds.length) {
+    settingsBlockFound = true;
+    if (settingsStarts.length !== 1 || settingsEnds.length !== 1 || settingsEnds[0].index < settingsStarts[0].index) {
+      settingsError = 'В описании Release должен быть ровно один полный блок GRM-SETTINGS с начальным и конечным маркерами.';
+    } else {
+      const start = settingsStarts[0];
+      const end = settingsEnds[0];
+      const rawSettings = source.slice(start.index + start[0].length, end.index).trim();
+      try {
+        const parsed = JSON.parse(rawSettings);
+        const validation = validateRemoteMonitorSettings(parsed);
+        if (!validation.ok) settingsError = validation.error;
+        else {
+          settings = validation.settings;
+          source = `${source.slice(0, start.index)}${source.slice(end.index + end[0].length)}`;
+        }
+      } catch (_) {
+        settingsError = 'Не удалось прочитать JSON в блоке GRM-SETTINGS. Проверьте синтаксис JSON.';
+      }
+    }
+    if (settingsError && (settingsStarts.length === 1 && settingsEnds.length === 0)) {
+      settingsError = 'У блока GRM-SETTINGS отсутствует конечный маркер <!-- /GRM-SETTINGS -->.';
+    }
+  }
   const startPattern = /<!--[\t ]*GRM-ANNOUNCEMENT(?:[\t ]*:[\t ]*(info|warning|success|critical))?[\t ]*-->/gi;
   const endPattern = /<!--[\t ]*\/GRM-ANNOUNCEMENT[\t ]*-->/gi;
   const announcements = [];
@@ -3869,7 +4184,13 @@ function extractReleaseAnnouncements(markdown) {
     startPattern.lastIndex = cursor;
   }
   cleaned += source.slice(cursor);
-  return { description: cleaned.replace(/\n{3,}/g, '\n\n').trim(), announcements };
+  return {
+    description: cleaned.replace(/\n{3,}/g, '\n\n').trim(),
+    announcements,
+    settingsBlockFound,
+    settings,
+    settingsError
+  };
 }
 
 function renderMonitorAnnouncements(announcements, version = '') {
@@ -4073,6 +4394,17 @@ async function checkGitHubUpdates(silent = false) {
     const parsedReleaseBody = extractReleaseAnnouncements(release.body);
     const releaseNotes = await getAvailableReleaseNotes(settings, releaseVersion, parsedReleaseBody.description);
     renderAvailableReleaseNotes({ version: releaseVersion, body: releaseNotes, url: release.html_url, announcements: parsedReleaseBody.announcements });
+    if (parsedReleaseBody.settingsBlockFound && parsedReleaseBody.settingsError) {
+      renderRemoteMonitorSettingsStatus(parsedReleaseBody.settingsError);
+    } else {
+      try {
+        // A successfully fetched release without GRM-SETTINGS explicitly releases
+        // prior central overrides and returns these controls to local preferences.
+        await applyRemoteMonitorSettings(parsedReleaseBody.settings || {}, releaseVersion);
+      } catch (settingsError) {
+        renderRemoteMonitorSettingsStatus(`Не удалось сохранить общие настройки: ${settingsError.message || String(settingsError)}`);
+      }
+    }
     const asset = (release.assets || []).find((item) => item.name === 'google-region-monitor.zip')
       || (release.assets || []).find((item) => /google.*region.*monitor.*\.zip$/i.test(item.name));
     const isNewer = isVersionNewer(releaseVersion, EXTENSION_VERSION);
@@ -4338,15 +4670,24 @@ async function initializeGitHubFeatures() {
 
 $('app-version').textContent = `v${EXTENSION_VERSION}`;
 renderInstalledReleaseNotes();
-loadRegionChatGPTFilterSetting().catch((error) => setStatus($('run-status'), `Не удалось загрузить настройку ChatGPT: ${error.message || String(error)}`, 'error'));
-loadGoogleSearchMinIntervalSetting().catch((error) => setStatus($('run-status'), `Не удалось загрузить интервал Google: ${error.message || String(error)}`, 'error'));
-loadSearchBackendSettings().catch((error) => setStatus($('run-status'), `Не удалось загрузить настройки API: ${error.message || String(error)}`, 'error'));
-loadProfiles().then(initializeGitHubFeatures).catch((error) => setStatus($('save-status'), error.message || String(error), 'error'));
+(async () => {
+  await loadMonitorSettingsFromStorage();
+  await loadProfiles();
+  await initializeGitHubFeatures();
+})().catch((error) => {
+  setStatus($('run-status'), `Не удалось инициализировать настройки мониторинга: ${error.message || String(error)}`, 'error');
+  setStatus($('save-status'), error.message || String(error), 'error');
+});
 
-// Reflect a daily background sync in an already-open side panel without touching local profiles.
+// Keep other open side panels in sync with centrally published settings and profile updates.
 chrome.storage.onChanged.addListener((changes, areaName) => {
-  if (areaName !== 'local' || (!changes.standardProfiles && !changes.hiddenBundledStandardProfileIds && !changes.standardProfileOverrides)) return;
+  if (areaName !== 'local') return;
+  const profilesChanged = !!(changes.standardProfiles || changes.hiddenBundledStandardProfileIds || changes.standardProfileOverrides);
+  const remoteSettingsChanged = !!(changes[REMOTE_MONITOR_SETTINGS_STORAGE_KEY] || changes[REMOTE_MONITOR_SETTINGS_VERSION_STORAGE_KEY]);
+  if (!profilesChanged && !remoteSettingsChanged) return;
   (async () => {
+    if (remoteSettingsChanged) await loadMonitorSettingsFromStorage({ loadApiKey: false });
+    if (!profilesChanged) return;
     // Re-merge the remote cache with the packaged catalog after background sync.
     // This keeps bundled-only profiles visible and respects locally hidden IDs.
     const stored = await chrome.storage.local.get({ standardProfiles: [], hiddenBundledStandardProfileIds: [], standardProfileOverrides: {} });
@@ -4361,5 +4702,5 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
     const active = document.activeElement;
     const editing = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT');
     if (!editing && selectedProfile()) loadProfileIntoForm();
-  })().catch((error) => console.warn('Не удалось обновить список стандартных профилей:', error));
+  })().catch((error) => console.warn('Не удалось обновить настройки мониторинга или список профилей:', error));
 });

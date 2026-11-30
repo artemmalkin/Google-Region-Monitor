@@ -20,10 +20,10 @@ function extractFunction(startMarker, endMarker, returnName) {
   return new Function(`${source.slice(start, end)}\nreturn ${returnName};`)();
 }
 
-test('release version and manifest are prepared for v1.10.7', () => {
-  assert.equal(manifest.version, '1.10.7');
-  assert.match(readme, /Chrome extension v1\.10\.7/);
-  assert.match(githubUpdates, /Обновления Google Region Monitor — v1\.10\.7/);
+test('release version and manifest are prepared for v1.10.8', () => {
+  assert.equal(manifest.version, '1.10.8');
+  assert.match(readme, /Chrome extension v1\.10\.8/);
+  assert.match(githubUpdates, /Обновления Google Region Monitor — v1\.10\.8/);
   assert.match(githubUpdates, /## 1\.10\.4 — автоматическое открытие отчёта/);
   assert.match(bundledUpdates, /## 1\.10\.4 — отчёт в новой вкладке/);
   assert.equal(manifest.manifest_version, 3);
@@ -99,7 +99,7 @@ test('user can configure and persist a global 2Captcha concurrency limit from 1 
   assert.match(source, /TWO_CAPTCHA_CONCURRENCY_SETTING\]: TWO_CAPTCHA_DEFAULT_CONCURRENCY/);
 
   const start = source.indexOf('function normalizeTwoCaptchaConcurrency(value) {');
-  const end = source.indexOf('\nasync function loadSearchBackendSettings()', start);
+  const end = source.indexOf('\nfunction hasRemoteMonitorSetting(', start);
   const normalize = new Function('TWO_CAPTCHA_DEFAULT_CONCURRENCY', 'TWO_CAPTCHA_MAX_CONCURRENCY',
     `${source.slice(start, end)}\nreturn normalizeTwoCaptchaConcurrency;`)(3, 10);
   assert.equal(normalize(1), 1);

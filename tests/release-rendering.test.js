@@ -15,7 +15,10 @@ function extractFunction(startMarker, endMarker, returnName) {
   const end = source.indexOf(endMarker, start);
   assert.notEqual(start, -1, `Missing function marker: ${startMarker}`);
   assert.notEqual(end, -1, `Missing end marker: ${endMarker}`);
-  return new Function(`${source.slice(start, end)}\nreturn ${returnName};`)();
+  const dependencies = returnName === 'extractReleaseAnnouncements'
+    ? source.slice(source.indexOf('function validateRemoteMonitorSettings('), source.indexOf('\nasync function applyRemoteMonitorSettings('))
+    : '';
+  return new Function(`${dependencies}\n${source.slice(start, end)}\nreturn ${returnName};`)();
 }
 
 test('GitHub announcement blocks are separated from release notes and support multiple severity levels', () => {
@@ -74,11 +77,14 @@ test('the same Markdown renderer is used for installed and remote Release notes'
 test('monitoring tab includes announcement container and the release checker passes extracted notices to it', () => {
   assert.match(html, /id="monitor-announcements"[^>]*hidden/);
   assert.match(html, /id="monitor-announcements-list"/);
+  assert.match(html, /id="monitor-remote-settings"/);
   assert.match(source, /const parsedReleaseBody = extractReleaseAnnouncements\(release\.body\)/);
+  assert.match(source, /applyRemoteMonitorSettings\(parsedReleaseBody\.settings \|\| \{\}, releaseVersion\)/);
+  assert.match(source, /settingsBlockFound && parsedReleaseBody\.settingsError/);
   assert.match(source, /announcements: parsedReleaseBody\.announcements/);
   assert.match(source, /renderMonitorAnnouncements\(release\?\.announcements \|\| \[\]/);
   assert.match(css, /\.monitor-announcement\.is-warning/);
   assert.match(css, /\.monitor-announcement\.is-critical/);
   assert.match(readme, /GRM-ANNOUNCEMENT:warning/);
-  assert.equal(manifest.version, '1.10.7');
+  assert.equal(manifest.version, '1.10.8');
 });

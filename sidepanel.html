@@ -127,6 +127,11 @@
         </div>
       </div>
 
+      <section id="monitor-remote-settings" class="monitor-remote-settings" hidden aria-live="polite" aria-label="Общие настройки мониторинга">
+        <strong id="monitor-remote-settings-heading">Общие настройки</strong>
+        <p id="monitor-remote-settings-status"></p>
+      </section>
+
       <section id="monitor-announcements" class="monitor-announcements" hidden aria-label="Оповещения" aria-live="polite">
         <div class="monitor-announcements-heading">
           <h3>Оповещения</h3>
@@ -168,10 +173,23 @@
 
         </div>
 
+        <section class="quick-query-box" aria-label="Быстрый пользовательский запрос">
+          <div class="section-heading compact-heading">
+            <div>
+              <h3>Быстрый пользовательский запрос</h3>
+              <p>Сформируйте отдельный отчёт с выбранными настройками профиля, не добавляя запрос в сам профиль.</p>
+            </div>
+          </div>
+          <label class="field-label" for="quick-user-query">Ваш поисковый запрос</label>
+          <textarea id="quick-user-query" rows="3" placeholder='Например: "renewable energy" OR solar OR wind'></textarea>
+          <button id="run-custom-query" class="button button-secondary button-large" type="button">Сформировать отчёт по моему запросу</button>
+          <p class="field-help">Используются регион, языки, исключения доменов, источник выдачи, период, число страниц и фильтры выбранного профиля. Запрос одноразовый: профиль и его списки запросов не меняются и не сохраняются. Быстрый запуск также доступен по Ctrl+Enter.</p>
+        </section>
+
         <div class="section-heading compact-heading query-heading">
           <div>
-            <h3>Запросы для отчёта</h3>
-            <p>Флажками отметьте запросы для отчёта. Нажмите на текст запроса, чтобы открыть его в Google в новой вкладке без формирования отчёта.</p>
+            <h3>Запросы из профиля</h3>
+            <p>Флажками отметьте запросы для обычного отчёта. Нажмите на текст запроса, чтобы открыть его в Google в новой вкладке без формирования отчёта.</p>
           </div>
           <div class="link-buttons">
             <button id="select-all-queries" class="text-button" type="button">Все</button>

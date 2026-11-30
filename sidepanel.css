@@ -73,6 +73,12 @@ textarea { resize: vertical; min-height: 115px; line-height: 1.55; }
 .sticky-actions { position: sticky; bottom: -16px; display: flex; align-items: center; gap: 10px; margin: 14px -16px -16px; padding: 12px 16px; background: rgba(251,252,253,.96); border-top: 1px solid var(--line); backdrop-filter: blur(8px); }
 .sticky-actions .button { flex: 0 0 auto; }
 .save-status { color: var(--green); font-size: 10px; }
+.quick-query-box { margin-top: 17px; padding: 11px; border: 1px solid var(--line); border-radius: 9px; background: #f8faff; }
+.quick-query-box .compact-heading { margin: 0 0 8px; }
+.quick-query-box .field-label { margin-top: 5px; }
+.quick-query-box textarea { min-height: 64px; resize: vertical; }
+.quick-query-box .button { margin-top: 8px; }
+.quick-query-box .field-help { line-height: 1.45; }
 .query-heading { margin-top: 17px; }
 .link-buttons { display: flex; gap: 10px; }
 .query-list { display: grid; gap: 7px; max-height: 210px; overflow-y: auto; margin: 8px 0 14px; }
@@ -181,6 +187,11 @@ footer { display: flex; justify-content: space-between; gap: 8px; padding: 12px 
 
 
 
+.monitor-remote-settings { margin: 0 0 13px; padding: 10px 11px; border: 1px solid #c6d7f5; border-radius: 10px; background: #f5f8ff; color: #174ea6; font-size: 11px; line-height: 1.45; }
+.monitor-remote-settings[hidden] { display: none !important; }
+.monitor-remote-settings strong { display: block; margin-bottom: 3px; font-size: 11px; }
+.monitor-remote-settings p { margin: 0; }
+.monitor-remote-settings.is-error { border-color: #efc1bd; background: #fdf2f1; color: #a50e0e; }
 .monitor-announcements { margin: 0 0 13px; padding: 11px; border: 1px solid #f0c36d; border-radius: 11px; background: #fffaf0; }
 .monitor-announcements[hidden] { display: none !important; }
 .monitor-announcements-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }

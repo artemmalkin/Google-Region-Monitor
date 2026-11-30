@@ -239,6 +239,22 @@ test('Scrape polls a pending async task using response_id without duplicating th
 });
 
 
+test('Scrape continues polling beyond the former two-minute limit', async () => {
+  let pollCount = 0;
+  const mockFetch = async (url, options) => {
+    if (options.method === 'POST') return apiResponse({ status: 'pending', response_id: 'long-running-scrape' }, 201);
+    pollCount++;
+    if (pollCount <= 40) return apiResponse({ status: 'pending' }, 202);
+    return apiResponse({ status: 'success', http_code: 200, body: htmlPage(organicItems(1, 1)) });
+  };
+  const result = await getScrapeFunction({ fetch: mockFetch })(
+    'https://www.google.com/search?q=long-running', 'test-key', 1
+  );
+  assert.equal(pollCount, 41);
+  assert.equal(result.pagesReceived, 1);
+  assert.deepEqual(result.missingPages, []);
+});
+
 test('Scrape retries task creation after HTTP 503 using Retry-After', async () => {
   let postCount = 0;
   const apiLog = [];
@@ -258,6 +274,108 @@ test('Scrape retries task creation after HTTP 503 using Retry-After', async () =
   const retry = apiLog.find((item) => item.type === 'retry');
   assert.equal(retry.delayMs, 7000);
   assert.equal(result.pagesReceived, 1);
+});
+
+test('Scrape retries a completed page task after temporary target-site network/5xx failure', async () => {
+  const postCounts = new Map();
+  const responsePages = new Map();
+  const apiLog = [];
+  const mockFetch = async (url, options) => {
+    if (options.method === 'POST') {
+      const body = JSON.parse(options.body);
+      const page = Number(new URL(body.url).searchParams.get('start') || 0) / 10 + 1;
+      const attempt = (postCounts.get(page) || 0) + 1;
+      postCounts.set(page, attempt);
+      const responseId = `retry-page-${page}-${attempt}`;
+      responsePages.set(responseId, { page, attempt });
+      return apiResponse({ status: 'pending', response_id: responseId }, 201);
+    }
+    const responseId = String(url).split('/').pop();
+    const { page, attempt } = responsePages.get(responseId);
+    if (page === 1 && attempt === 1) {
+      return apiResponse({ status: 'error', http_code: 503, error: 'net::ERR_CONNECTION_RESET' });
+    }
+    return apiResponse({ status: 'success', http_code: 200, body: htmlPage(organicItems(page, 2)) });
+  };
+  const result = await getScrapeFunction({ fetch: mockFetch, twoCaptchaMaxConcurrentTasks: 3 })(
+    'https://www.google.com/search?q=retry-pages', 'test-key', 3, apiLog
+  );
+  assert.deepEqual(result.missingPages, []);
+  assert.equal(result.pagesReceived, 3);
+  assert.equal(postCounts.get(1), 2);
+  assert.equal(postCounts.get(2), 1);
+  assert.equal(postCounts.get(3), 1);
+  assert.deepEqual(result.tasks[0].responseIds, ['retry-page-1-1', 'retry-page-1-2']);
+  assert.equal(result.tasks[0].retryCount, 1);
+  assert.equal(result.pages[0].results.length, 2);
+  assert.ok(apiLog.some((entry) => entry.type === 'retry' && /temporary|временная ошибка загрузки страницы 1/i.test(entry.reason)));
+});
+
+test('Scrape recovers pages 1–3 and keeps pages 4–10 when the first batch has temporary errors', async () => {
+  const postCounts = new Map();
+  const responsePages = new Map();
+  const mockFetch = async (url, options) => {
+    if (options.method === 'POST') {
+      const body = JSON.parse(options.body);
+      const page = Number(new URL(body.url).searchParams.get('start') || 0) / 10 + 1;
+      const attempt = (postCounts.get(page) || 0) + 1;
+      postCounts.set(page, attempt);
+      const responseId = `first-batch-${page}-${attempt}`;
+      responsePages.set(responseId, { page, attempt });
+      return apiResponse({ status: 'pending', response_id: responseId }, 201);
+    }
+    const responseId = String(url).split('/').pop();
+    const { page, attempt } = responsePages.get(responseId);
+    if (page <= 3 && attempt === 1) {
+      return apiResponse({ status: 'error', http_code: 0, error: 'net::ERR_CONNECTION_RESET' });
+    }
+    return apiResponse({ status: 'success', http_code: 200, body: htmlPage(organicItems(page, 1)) });
+  };
+  const result = await getScrapeFunction({ fetch: mockFetch, twoCaptchaMaxConcurrentTasks: 3 })(
+    'https://www.google.com/search?q=ten-pages', 'test-key', 10
+  );
+  assert.equal(result.pagesReceived, 10);
+  assert.deepEqual(result.missingPages, []);
+  assert.deepEqual(result.pages.map((page) => Number(new URL(page.url).searchParams.get('start') || 0) / 10 + 1), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  for (let page = 1; page <= 10; page++) assert.equal(postCounts.get(page), page <= 3 ? 2 : 1);
+});
+
+test('Scrape adds per-request AbortSignal timeouts for task creation and result polling', async () => {
+  const signals = [];
+  const mockFetch = async (url, options) => {
+    signals.push(options.signal);
+    if (options.method === 'POST') return apiResponse({ status: 'pending', response_id: 'timeout-signal' }, 201);
+    return apiResponse({ status: 'success', http_code: 200, body: htmlPage(organicItems(1, 1)) });
+  };
+  await getScrapeFunction({ fetch: mockFetch })(
+    'https://www.google.com/search?q=timeout-signal', 'test-key', 1
+  );
+  assert.equal(signals.length, 2);
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+    assert.ok(signals.every((signal) => signal instanceof AbortSignal));
+  }
+});
+
+test('Scrape retries transient polling network failures without creating a duplicate task', async () => {
+  let postCount = 0;
+  let pollCount = 0;
+  const apiLog = [];
+  const mockFetch = async (url, options) => {
+    if (options.method === 'POST') {
+      postCount++;
+      return apiResponse({ status: 'pending', response_id: 'retry-poll' }, 201);
+    }
+    pollCount++;
+    if (pollCount === 1) throw new Error('temporary fetch failure');
+    return apiResponse({ status: 'success', http_code: 200, body: htmlPage(organicItems(1, 1)) });
+  };
+  const result = await getScrapeFunction({ fetch: mockFetch })(
+    'https://www.google.com/search?q=retry-poll', 'test-key', 1, apiLog
+  );
+  assert.equal(postCount, 1);
+  assert.equal(pollCount, 2);
+  assert.equal(result.pagesReceived, 1);
+  assert.ok(apiLog.some((entry) => entry.type === 'retry' && entry.reason.includes('Сетевая ошибка')));
 });
 
 test('Scrape honours the configured global concurrency ceiling', async () => {
@@ -292,7 +410,7 @@ test('Scrape backend remains available in the normal monitoring UI', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'sidepanel.html'), 'utf8');
   const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'manifest.json'), 'utf8'));
   assert.match(html, /<option value="2captcha-scrape">2Captcha Scrape/);
-  assert.equal(manifest.version, '1.10.7');
+  assert.equal(manifest.version, '1.10.8');
   assert.match(source, /task_type: 'scrape'/);
   assert.match(source, /searchGoogleVia2CaptchaScrape/);
 });
