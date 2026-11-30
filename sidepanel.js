@@ -3672,6 +3672,229 @@ function extractReleaseNotesSection(markdown, version) {
   return lines.slice(start, end).join('\n').trim();
 }
 
+// Safe, small Markdown renderer shared by the installed and remote release notes.
+// It creates DOM nodes and never inserts raw GitHub HTML into the page.
+function appendInlineMarkdown(target, value) {
+  const text = String(value || '');
+  const tokenPattern = /(`[^`\n]+`|\[([^\]]+)\]\((https?:\/\/[^\s)]+)(?:\s+"([^"]*)")?\)|\*\*([^*\n]+)\*\*|__([^_\n]+)__|~~([^~\n]+)~~|\*([^*\n]+)\*|_([^_\n]+)_)/g;
+  let cursor = 0;
+  let match;
+  while ((match = tokenPattern.exec(text))) {
+    if (match.index > cursor) target.append(document.createTextNode(text.slice(cursor, match.index)));
+    const token = match[0];
+    if (token.startsWith('`')) {
+      const code = document.createElement('code');
+      code.textContent = token.slice(1, -1);
+      target.append(code);
+    } else if (token.startsWith('[')) {
+      let safeUrl = '';
+      try {
+        const parsed = new URL(match[3]);
+        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') safeUrl = parsed.href;
+      } catch (_) { /* Invalid links are rendered as ordinary text. */ }
+      if (safeUrl) {
+        const link = document.createElement('a');
+        link.href = safeUrl;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        if (match[4]) link.title = match[4];
+        appendInlineMarkdown(link, match[2]);
+        target.append(link);
+      } else {
+        target.append(document.createTextNode(token));
+      }
+    } else {
+      const element = document.createElement(token.startsWith('~~') ? 'del'
+        : (token.startsWith('**') || token.startsWith('__')) ? 'strong' : 'em');
+      const content = token.startsWith('~~') || token.startsWith('**') || token.startsWith('__')
+        ? token.slice(2, -2) : token.slice(1, -1);
+      element.textContent = content;
+      target.append(element);
+    }
+    cursor = tokenPattern.lastIndex;
+  }
+  if (cursor < text.length) target.append(document.createTextNode(text.slice(cursor)));
+}
+
+function renderMarkdownInto(target, markdown) {
+  if (!target) return;
+  target.replaceChildren();
+  const lines = String(markdown || '').replace(/\r\n?/g, '\n').split('\n');
+  const isBullet = (line) => /^\s*[-*+]\s+/.test(line);
+  const isOrdered = (line) => /^\s*\d+[.)]\s+/.test(line);
+  const isQuote = (line) => /^\s*>\s?/.test(line);
+  const isRule = (line) => /^\s*(?:---+|___+|\*\*\*+)\s*$/.test(line);
+  const isFence = (line) => /^\s*```/.test(line);
+  const isHeading = (line) => /^\s*#{1,4}\s+/.test(line);
+  const isTable = (line, next) => /^\s*\|.*\|\s*$/.test(line)
+    && /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(next || '');
+  const isBlockStart = (index) => isBullet(lines[index]) || isOrdered(lines[index]) || isQuote(lines[index])
+    || isRule(lines[index]) || isFence(lines[index]) || isHeading(lines[index]) || isTable(lines[index], lines[index + 1]);
+  const getCells = (line) => line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((cell) => cell.trim());
+
+  let index = 0;
+  while (index < lines.length) {
+    const line = lines[index];
+    if (!line.trim()) { index++; continue; }
+
+    if (isFence(line)) {
+      index++;
+      const codeLines = [];
+      while (index < lines.length && !isFence(lines[index])) codeLines.push(lines[index++]);
+      if (index < lines.length) index++;
+      const pre = document.createElement('pre');
+      const code = document.createElement('code');
+      code.textContent = codeLines.join('\n');
+      pre.append(code);
+      target.append(pre);
+      continue;
+    }
+
+    const heading = line.match(/^\s*(#{1,4})\s+(.+?)\s*#*\s*$/);
+    if (heading) {
+      const node = document.createElement(`h${heading[1].length}`);
+      appendInlineMarkdown(node, heading[2]);
+      target.append(node);
+      index++;
+      continue;
+    }
+
+    if (isRule(line)) {
+      target.append(document.createElement('hr'));
+      index++;
+      continue;
+    }
+
+    if (isTable(line, lines[index + 1])) {
+      const table = document.createElement('table');
+      const headerCells = getCells(lines[index]);
+      index += 2; // Header and Markdown separator row.
+      const thead = document.createElement('thead');
+      const headerRow = document.createElement('tr');
+      headerCells.forEach((value) => {
+        const cell = document.createElement('th');
+        appendInlineMarkdown(cell, value);
+        headerRow.append(cell);
+      });
+      thead.append(headerRow);
+      table.append(thead);
+      const tbody = document.createElement('tbody');
+      while (index < lines.length && /^\s*\|.*\|\s*$/.test(lines[index])) {
+        const values = getCells(lines[index++]);
+        const row = document.createElement('tr');
+        headerCells.forEach((_, cellIndex) => {
+          const cell = document.createElement('td');
+          appendInlineMarkdown(cell, values[cellIndex] || '');
+          row.append(cell);
+        });
+        tbody.append(row);
+      }
+      table.append(tbody);
+      target.append(table);
+      continue;
+    }
+
+    if (isBullet(line) || isOrdered(line)) {
+      const ordered = isOrdered(line);
+      const list = document.createElement(ordered ? 'ol' : 'ul');
+      while (index < lines.length && (ordered ? isOrdered(lines[index]) : isBullet(lines[index]))) {
+        const itemMatch = lines[index++].match(ordered ? /^\s*\d+[.)]\s+(.+)$/ : /^\s*[-*+]\s+(.+)$/);
+        const item = document.createElement('li');
+        const task = itemMatch[1].match(/^\[([ xX])\]\s*(.*)$/);
+        if (task) {
+          const checkbox = document.createElement('input');
+          checkbox.type = 'checkbox';
+          checkbox.disabled = true;
+          checkbox.checked = task[1].toLowerCase() === 'x';
+          item.append(checkbox, document.createTextNode(' '));
+          appendInlineMarkdown(item, task[2]);
+        } else {
+          appendInlineMarkdown(item, itemMatch[1]);
+        }
+        list.append(item);
+      }
+      target.append(list);
+      continue;
+    }
+
+    if (isQuote(line)) {
+      const quote = document.createElement('blockquote');
+      while (index < lines.length && isQuote(lines[index])) {
+        if (quote.childNodes.length) quote.append(document.createElement('br'));
+        appendInlineMarkdown(quote, lines[index++].replace(/^\s*>\s?/, ''));
+      }
+      target.append(quote);
+      continue;
+    }
+
+    const paragraphLines = [];
+    while (index < lines.length && lines[index].trim() && !isBlockStart(index)) {
+      paragraphLines.push(lines[index++].trim());
+    }
+    if (!paragraphLines.length) { // A malformed/unsupported construct must not stall rendering.
+      paragraphLines.push(lines[index++]);
+    }
+    const paragraph = document.createElement('p');
+    appendInlineMarkdown(paragraph, paragraphLines.join(' '));
+    target.append(paragraph);
+  }
+}
+
+// Release-description markers let maintainers publish user-facing notices and
+// keep them out of the ordinary release changelog. Each block is independent.
+function extractReleaseAnnouncements(markdown) {
+  const source = String(markdown || '').replace(/\r\n?/g, '\n');
+  const startPattern = /<!--[\t ]*GRM-ANNOUNCEMENT(?:[\t ]*:[\t ]*(info|warning|success|critical))?[\t ]*-->/gi;
+  const endPattern = /<!--[\t ]*\/GRM-ANNOUNCEMENT[\t ]*-->/gi;
+  const announcements = [];
+  let cursor = 0;
+  let cleaned = '';
+  let start;
+  while ((start = startPattern.exec(source))) {
+    endPattern.lastIndex = startPattern.lastIndex;
+    const end = endPattern.exec(source);
+    if (!end) break; // An incomplete marker stays visible in the release description.
+    cleaned += source.slice(cursor, start.index);
+    const message = source.slice(startPattern.lastIndex, end.index).trim();
+    const severity = String(start[1] || 'info').toLowerCase();
+    if (message && announcements.length < 10) announcements.push({ severity, message });
+    cursor = endPattern.lastIndex;
+    startPattern.lastIndex = cursor;
+  }
+  cleaned += source.slice(cursor);
+  return { description: cleaned.replace(/\n{3,}/g, '\n\n').trim(), announcements };
+}
+
+function renderMonitorAnnouncements(announcements, version = '') {
+  const container = $('monitor-announcements');
+  const list = $('monitor-announcements-list');
+  const versionNode = $('monitor-announcements-version');
+  if (!container || !list) return;
+  list.replaceChildren();
+  const items = Array.isArray(announcements) ? announcements : [];
+  if (!items.length) {
+    container.hidden = true;
+    if (versionNode) versionNode.textContent = '';
+    return;
+  }
+  if (versionNode) versionNode.textContent = version ? `Из релиза v${version}` : '';
+  const labels = { info: 'Информация', warning: 'Внимание', success: 'Хорошие новости', critical: 'Важно' };
+  items.forEach((announcement) => {
+    const severity = ['info', 'warning', 'success', 'critical'].includes(announcement.severity) ? announcement.severity : 'info';
+    const card = document.createElement('article');
+    card.className = `monitor-announcement is-${severity}`;
+    const label = document.createElement('div');
+    label.className = 'monitor-announcement-label';
+    label.textContent = labels[severity];
+    const body = document.createElement('div');
+    body.className = 'release-notes';
+    renderMarkdownInto(body, announcement.message);
+    card.append(label, body);
+    list.append(card);
+  });
+  container.hidden = false;
+}
+
 // The installed changelog is read from the extension package itself and is
 // matched by exact version. No fallback to a previous/later version is allowed.
 async function renderInstalledReleaseNotes() {
@@ -3690,31 +3913,15 @@ async function renderInstalledReleaseNotes() {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const section = extractReleaseNotesSection(await response.text(), EXTENSION_VERSION);
     if (!section) {
-      const message = document.createElement('p');
-      message.textContent = `Для установленной версии v${EXTENSION_VERSION} в GITHUB_UPDATES.md нет отдельной записи об изменениях. Описания других версий намеренно не показываются под этим номером.`;
-      notesNode.append(message);
+      renderMarkdownInto(notesNode, `Для установленной версии v${EXTENSION_VERSION} в GITHUB_UPDATES.md нет отдельной записи об изменениях. Описания других версий намеренно не показываются под этим номером.`);
       return;
     }
-    const lines = section.split(/\r?\n/).slice(1);
-    const listItems = lines.map((line) => line.trim()).filter((line) => /^[-*]\s+/.test(line));
-    if (listItems.length) {
-      const list = document.createElement('ul');
-      listItems.forEach((line) => {
-        const item = document.createElement('li');
-        item.textContent = line.replace(/^[-*]\s+/, '');
-        list.append(item);
-      });
-      notesNode.append(list);
-    } else {
-      const paragraph = document.createElement('p');
-      paragraph.textContent = lines.join(' ').trim() || `Для версии v${EXTENSION_VERSION} нет текстового описания изменений.`;
-      notesNode.append(paragraph);
-    }
+    const noteBody = section.split(/\r?\n/).slice(1).join('\n').trim()
+      || `Для версии v${EXTENSION_VERSION} нет текстового описания изменений.`;
+    renderMarkdownInto(notesNode, noteBody);
   } catch (error) {
     notesNode.classList.add('release-notes-warning');
-    const message = document.createElement('p');
-    message.textContent = `Не удалось прочитать историю установленной версии v${EXTENSION_VERSION}: ${error.message || String(error)}. Проверьте целостность папки расширения.`;
-    notesNode.append(message);
+    renderMarkdownInto(notesNode, `Не удалось прочитать историю установленной версии v${EXTENSION_VERSION}: ${error.message || String(error)}. Проверьте целостность папки расширения.`);
   } finally {
     notesNode.removeAttribute('aria-busy');
   }
@@ -3752,7 +3959,8 @@ function renderAvailableReleaseNotes(release) {
   const notesNode = $('available-release-notes');
   const linkNode = $('available-release-link');
   if (versionNode) versionNode.textContent = release?.version ? `v${release.version}` : 'не проверено';
-  if (notesNode) notesNode.textContent = String(release?.body || '').trim() || 'В описании GitHub Release и GITHUB_UPDATES.md пока нет списка изменений.';
+  if (notesNode) renderMarkdownInto(notesNode, String(release?.body || '').trim() || 'В описании GitHub Release и GITHUB_UPDATES.md пока нет списка изменений.');
+  renderMonitorAnnouncements(release?.announcements || [], release?.version || '');
   if (linkNode) {
     if (release?.url) {
       linkNode.href = release.url;
@@ -3837,7 +4045,7 @@ async function checkGitHubUpdates(silent = false) {
   latestUpdateUrl = '';
   latestUpdateVersion = '';
   if (!/^[a-z0-9_.-]+\/[a-z0-9_.-]+$/i.test(settings.repo)) {
-    renderAvailableReleaseNotes({ version: '', body: 'Проверьте owner и repository в файле github-config.js: без этих параметров описание GitHub Release недоступно.' });
+    renderAvailableReleaseNotes({ version: '', body: 'Проверьте owner и repository в файле github-config.js: без этих параметров описание GitHub Release недоступно.', announcements: [] });
     if (!silent) setStatus(status, 'Проверьте owner и repository в файле github-config.js.', 'error');
     return;
   }
@@ -3855,8 +4063,9 @@ async function checkGitHubUpdates(silent = false) {
     const release = await response.json();
     releaseLoaded = true;
     const releaseVersion = String(release.tag_name || release.name || '').replace(/^v/i, '');
-    const releaseNotes = await getAvailableReleaseNotes(settings, releaseVersion, release.body);
-    renderAvailableReleaseNotes({ version: releaseVersion, body: releaseNotes, url: release.html_url });
+    const parsedReleaseBody = extractReleaseAnnouncements(release.body);
+    const releaseNotes = await getAvailableReleaseNotes(settings, releaseVersion, parsedReleaseBody.description);
+    renderAvailableReleaseNotes({ version: releaseVersion, body: releaseNotes, url: release.html_url, announcements: parsedReleaseBody.announcements });
     const asset = (release.assets || []).find((item) => item.name === 'google-region-monitor.zip')
       || (release.assets || []).find((item) => /google.*region.*monitor.*\.zip$/i.test(item.name));
     const isNewer = isVersionNewer(releaseVersion, EXTENSION_VERSION);
@@ -3875,7 +4084,7 @@ async function checkGitHubUpdates(silent = false) {
       if ($('available-release-heading')) $('available-release-heading').textContent = 'Что нового в последнем GitHub Release';
     }
   } catch (error) {
-    if (!releaseLoaded) renderAvailableReleaseNotes({ version: '', body: `Не удалось получить описание последнего GitHub Release: ${error.message || String(error)}` });
+    if (!releaseLoaded) renderAvailableReleaseNotes({ version: '', body: `Не удалось получить описание последнего GitHub Release: ${error.message || String(error)}`, announcements: [] });
     if (!silent || settings.repo) setStatus(status, error.message || String(error), 'error');
   }
 }
