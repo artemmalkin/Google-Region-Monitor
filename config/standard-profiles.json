@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-11-30T18:06:26.897Z",
+  "updatedAt": "2026-11-30T18:10:10.949Z",
   "profiles": [
     {
       "id": "argentina",
@@ -119,7 +119,7 @@
           "id": "rosatom-projects",
           "name": "Росатом и его проекты",
           "queries": [
-            "Rosatom OR YLB energía nuclear Bolivia  OR \"rosatom\""
+            "Rosatom Bolivia"
           ]
         },
         {
@@ -145,7 +145,7 @@
         }
       ],
       "queries": [
-        "Rosatom OR YLB energía nuclear Bolivia  OR \"rosatom\"",
+        "Rosatom Bolivia",
         "energía nuclear Bolivia",
         "política nuclear opinión pública Bolivia",
         "litio Bolivia"
