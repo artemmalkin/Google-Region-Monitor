@@ -29,6 +29,14 @@ const profileValues = extract(
   { normalizeExcludedDomains, normalizeProfileQueryGroups: (profile) => profile.queryGroups || [] }
 );
 
+const isGoogleGotoUrl = extract(
+  sidepanelSource,
+  'function isGoogleGotoUrl(value) {',
+  '// A result may contain a direct destination in a structured API field even',
+  'isGoogleGotoUrl',
+  { URL }
+);
+
 const domainFilter = extract(
   sidepanelSource,
   'function getReportResultHostnames(result) {',
@@ -41,7 +49,7 @@ const domainFilter = extract(
       url.hostname = url.hostname.toLowerCase().replace(/^www\./, '');
       return url.toString();
     } catch { return String(value || '').trim(); }
-  } }
+  }, isGoogleGotoUrl }
 );
 
 test('excluded domains normalize URLs, wildcard prefixes and duplicate entries', () => {
@@ -165,12 +173,12 @@ test('allowed domain rules keep only matching domains and suffixes', () => {
   ]);
 });
 
-test('excluded domains take precedence and unknown destinations fail the allow list', () => {
+test('excluded domains take precedence while unresolved Google redirects wait for a destination', () => {
   const report = { queries: [{ pages: [{ results: [
     { title: 'Allowed', url: 'https://publisher.ar/story' },
     { title: 'Explicitly excluded', url: 'https://blocked.publisher.ar/story' },
     { title: 'Not allowed', url: 'https://publisher.org/story' },
-    { title: 'Unknown', url: 'https://www.google.com/goto?opaque=1' }
+    { title: 'Unknown', url: 'https://www.google.com/goto?url=https%3A%2F%2Fpublisher.org%2Fstory' }
   ] }] }] };
 
   const stats = domainFilter.filterReportResultsByExcludedDomains(report, {
@@ -178,8 +186,27 @@ test('excluded domains take precedence and unknown destinations fail the allow l
   });
   assert.equal(stats.allowedDomains, 2);
   assert.equal(stats.excludedDomains, 1);
-  assert.equal(stats.excludedResultEntries, 3);
-  assert.deepEqual(report.queries[0].pages[0].results.map((result) => result.title), ['Allowed']);
+  assert.equal(stats.excludedResultEntries, 2);
+  assert.deepEqual(report.queries[0].pages[0].results.map((result) => result.title), ['Allowed', 'Unknown']);
+});
+
+test('allow list checks siteUrlHint for unresolved Google redirects', () => {
+  const report = { queries: [{ pages: [{ results: [
+    {
+      title: 'Hint is allowed',
+      url: 'https://www.google.com/goto?url=https%3A%2F%2Fpublisher.ar%2Fstory',
+      siteUrlHint: 'https://publisher.ar/'
+    },
+    {
+      title: 'Hint is not allowed',
+      url: 'https://www.google.com/goto?url=https%3A%2F%2Fpublisher.org%2Fstory',
+      siteUrlHint: 'https://publisher.org/'
+    }
+  ] }] }] };
+
+  const stats = domainFilter.filterReportResultsByExcludedDomains(report, { allowedDomains: ['.ar'] });
+  assert.equal(stats.excludedResultEntries, 1);
+  assert.deepEqual(report.queries[0].pages[0].results.map((result) => result.title), ['Hint is allowed']);
 });
 
 test('allowed-domain filtering also applies to ChatGPT-hidden results', () => {

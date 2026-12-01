@@ -60,5 +60,5 @@ test('Monitoring UI exposes an explicitly non-persistent custom-query action', (
   assert.match(sidepanelSource, /queryMode: isCustomQuery \? 'custom-one-off' : 'profile'/);
   assert.match(sidepanelSource, /Быстрый пользовательский запрос \(не сохранён в профиле\)/);
   assert.match(sidepanelSource, /escapeHtml\(report\.customQuery \|\| ''\)/);
-  assert.equal(manifest.version, '1.11.0');
+  assert.equal(manifest.version, '1.11.1');
 });

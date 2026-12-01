@@ -1711,9 +1711,17 @@ function filterReportResultsByExcludedDomains(report, profile) {
   const shouldFilterResult = (result) => {
     const hostnames = getReportResultHostnames(result);
     const excluded = hostnames.some((hostname) => excludedDomains.some((domain) => matchesDomainRule(hostname, domain)));
-    // When a whitelist is active, a result without a verifiable destination is
-    // not considered allowed. Exclusions take precedence when both lists match.
-    const allowed = !allowedDomains.length || hostnames.some((hostname) => allowedDomains.some((domain) => matchesDomainRule(hostname, domain)));
+    // An unresolved Google /goto is not an unknown publisher: its destination
+    // may still be resolved in the open report. Use siteUrlHint (included in
+    // hostnames above) when available; otherwise defer the allow-list decision
+    // until the background resolver obtains the final URL. This mirrors the
+    // exclusion filter, which never removes an unresolved redirect by its
+    // Google hostname. Ordinary results without a verifiable hostname still
+    // fail the allow list. Exclusions take precedence when both lists match.
+    const unresolvedGoogleGoto = isGoogleGotoUrl(result?.url);
+    const allowed = !allowedDomains.length
+      || hostnames.some((hostname) => allowedDomains.some((domain) => matchesDomainRule(hostname, domain)))
+      || (unresolvedGoogleGoto && hostnames.length === 0);
     return excluded || !allowed;
   };
   for (const queryReport of report.queries || []) {

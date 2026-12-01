@@ -690,13 +690,16 @@ test('report removes asynchronously resolved destinations outside the allowed do
       lastError: undefined,
       sendMessage: (_extensionId, message, callback) => {
         assert.equal(message.url, gotoA);
-        callback({ ok: true, url: 'https://publisher.com/story' });
+        resolveDestination = callback;
       }
     }
   };
   const windowStub = { location: { protocol: 'file:', href: 'file:///tmp/report.html', pathname: '/tmp/report.html' } };
   const execute = new Function('document', 'chrome', 'URL', 'setTimeout', 'clearTimeout', 'window', script);
+  let resolveDestination;
   execute(document, mockChrome, URL, setTimeout, clearTimeout, windowStub);
+  assert.equal(card.removed, false, 'an unresolved /goto stays visible while its destination is unknown');
+  resolveDestination({ ok: true, url: 'https://publisher.com/story' });
   await new Promise((resolve) => setImmediate(resolve));
 
   assert.equal(card.removed, true);

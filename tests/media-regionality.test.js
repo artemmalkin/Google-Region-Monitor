@@ -81,7 +81,7 @@ test('GitHub Release can remotely disable the regionality menu without overwriti
   const context = {
     REGIONALITY_REMOTE_SETTING_KEY: 'mediaRegionalityCheckEnabled',
     GITHUB_CONFIG: { owner: 'example-owner', repository: 'example-repo' },
-    fetch: async () => ({ ok: true, json: async () => ({ body: releaseBody, tag_name: 'v1.11.0' }) }),
+    fetch: async () => ({ ok: true, json: async () => ({ body: releaseBody, tag_name: 'v1.11.1' }) }),
     chrome: {
       storage: { local: {
         get: async () => ({ remoteMonitorSettings: savedSettings }),

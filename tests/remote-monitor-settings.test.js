@@ -198,7 +198,7 @@ test('monitor UI overlays only remotely configured fields and keeps local creden
       twoCaptchaGoogleSearchType: 'web_news',
       twoCaptchaGoogleSearchWithAi: true
     },
-    remoteMonitorSettingsVersion: '1.11.0'
+    remoteMonitorSettingsVersion: '1.11.1'
   };
   const elements = {};
   const localChrome = { storage: { local: { get: async (fallbacks) => ({ ...fallbacks, ...defaults }) } } };
