@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-01T09:05:05.013Z",
+  "updatedAt": "2026-12-01T09:06:23.273Z",
   "profiles": [
     {
       "id": "argentina",
@@ -383,12 +383,12 @@
         "ua.news",
         "com.sg",
         ".sg",
-        "dailynewshungary.com"
+        "dailynewshungary.com",
+        "kuku.baidu.com"
       ],
       "allowedDomains": [
         ".cn",
         ".com",
-        "com.cn",
         ".net",
         ".org",
         ".news"
