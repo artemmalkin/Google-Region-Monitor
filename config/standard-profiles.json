@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-01T11:51:25.084Z",
+  "updatedAt": "2026-12-01T11:54:34.918Z",
   "profiles": [
     {
       "id": "argentina",
@@ -108,7 +108,9 @@
       "resultLangs": "es",
       "region": "BO",
       "excludedDomains": [
-        "es-us.noticias.yahoo.com"
+        "es-us.noticias.yahoo.com",
+        "noticias-rt.com",
+        "fronteranoticias.com"
       ],
       "allowedDomains": [
         ".bo",
