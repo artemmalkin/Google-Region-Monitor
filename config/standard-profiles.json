@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-01T08:27:29.138Z",
+  "updatedAt": "2026-12-01T08:30:47.519Z",
   "profiles": [
     {
       "id": "argentina",
@@ -379,7 +379,8 @@
         "x.com",
         ".vn",
         "mezha.net",
-        ".ru"
+        ".ru",
+        "ua.news"
       ],
       "allowedDomains": [
         ".cn",
