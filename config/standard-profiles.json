@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-01T11:54:34.918Z",
+  "updatedAt": "2026-12-01T11:56:00.593Z",
   "profiles": [
     {
       "id": "argentina",
@@ -110,7 +110,9 @@
       "excludedDomains": [
         "es-us.noticias.yahoo.com",
         "noticias-rt.com",
-        "fronteranoticias.com"
+        "fronteranoticias.com",
+        "bloomberglinea.com",
+        "elpoliticord.com"
       ],
       "allowedDomains": [
         ".bo",
