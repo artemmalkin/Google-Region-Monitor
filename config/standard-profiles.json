@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-01T11:56:00.593Z",
+  "updatedAt": "2026-12-01T11:58:18.726Z",
   "profiles": [
     {
       "id": "argentina",
@@ -112,7 +112,8 @@
         "noticias-rt.com",
         "fronteranoticias.com",
         "bloomberglinea.com",
-        "elpoliticord.com"
+        "elpoliticord.com",
+        "es.investing.com"
       ],
       "allowedDomains": [
         ".bo",
