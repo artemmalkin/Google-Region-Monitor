@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-01T08:30:47.519Z",
+  "updatedAt": "2026-12-01T08:38:58.502Z",
   "profiles": [
     {
       "id": "argentina",
@@ -382,13 +382,7 @@
         ".ru",
         "ua.news"
       ],
-      "allowedDomains": [
-        ".cn",
-        "com.cn",
-        ".net",
-        ".org",
-        ".news"
-      ],
+      "allowedDomains": [],
       "profileGroup": "Восточная и Юго-Восточная Азия",
       "queryGroupsRevision": 2,
       "queryGroups": [
