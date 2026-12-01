@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-01T07:07:12.421Z",
+  "updatedAt": "2026-12-01T07:14:51.038Z",
   "profiles": [
     {
       "id": "argentina",
@@ -314,8 +314,14 @@
         "youtube.com",
         "tiktok.com",
         "threads.com",
-        "x.com",
-        ".vn"
+        "x.com"
+      ],
+      "allowedDomains": [
+        ".com",
+        ".id",
+        ".co",
+        "co.id",
+        "web.id"
       ],
       "profileGroup": "Восточная и Юго-Восточная Азия",
       "queryGroupsRevision": 2,
