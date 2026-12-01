@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-01T08:38:58.502Z",
+  "updatedAt": "2026-12-01T08:41:35.497Z",
   "profiles": [
     {
       "id": "argentina",
@@ -380,7 +380,9 @@
         ".vn",
         "mezha.net",
         ".ru",
-        "ua.news"
+        "ua.news",
+        "com.sg",
+        ".sg"
       ],
       "allowedDomains": [],
       "profileGroup": "Восточная и Юго-Восточная Азия",
