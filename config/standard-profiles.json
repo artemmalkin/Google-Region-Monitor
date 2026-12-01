@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-01T08:58:09.343Z",
+  "updatedAt": "2026-12-01T08:59:10.695Z",
   "profiles": [
     {
       "id": "argentina",
@@ -384,7 +384,13 @@
         "com.sg",
         ".sg"
       ],
-      "allowedDomains": [],
+      "allowedDomains": [
+        ".cn",
+        "com.cn",
+        ".net",
+        ".org",
+        ".news"
+      ],
       "profileGroup": "Восточная и Юго-Восточная Азия",
       "queryGroupsRevision": 2,
       "queryGroups": [
