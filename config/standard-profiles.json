@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-01T11:58:18.726Z",
+  "updatedAt": "2026-12-01T18:07:27.692Z",
   "profiles": [
     {
       "id": "argentina",
@@ -454,9 +454,10 @@
       "id": "cuba",
       "name": "Куба",
       "interfaceLang": "es",
-      "resultLangs": "es, pt",
+      "resultLangs": "es",
       "region": "CU",
       "excludedDomains": [],
+      "allowedDomains": [],
       "profileGroup": "Латинская Америка",
       "queryGroupsRevision": 2,
       "queryGroups": [
@@ -464,15 +465,14 @@
           "id": "rosatom-projects",
           "name": "Росатом и его проекты",
           "queries": [
-            "Rosatom energía nuclear Cuba OR \"rosatom\"",
-            "Rosatom AND Izvestia"
+            "Rosatom energía nuclear Cuba OR \"rosatom\""
           ]
         },
         {
           "id": "competitors",
           "name": "Конкуренты Росатома",
           "queries": [
-            "Westinghouse OR EDF OR Framatome OR KHNP OR CNNC energía nuclear Cuba"
+            "Westinghouse energía nuclear Cuba OR EDF energía nuclear Cuba OR Framatome energía nuclear Cuba OR KHNP OR CNNC energía nuclear Cuba"
           ]
         },
         {
@@ -492,8 +492,7 @@
       ],
       "queries": [
         "Rosatom energía nuclear Cuba OR \"rosatom\"",
-        "Rosatom AND Izvestia",
-        "Westinghouse OR EDF OR Framatome OR KHNP OR CNNC energía nuclear Cuba",
+        "Westinghouse energía nuclear Cuba OR EDF energía nuclear Cuba OR Framatome energía nuclear Cuba OR KHNP OR CNNC energía nuclear Cuba",
         "energía nuclear SMR plantas Cuba",
         "política nuclear opinión pública Cuba"
       ]
