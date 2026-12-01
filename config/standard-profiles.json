@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-01T18:07:27.692Z",
+  "updatedAt": "2026-12-01T20:15:02.770Z",
   "profiles": [
     {
       "id": "argentina",
@@ -457,7 +457,11 @@
       "resultLangs": "es",
       "region": "CU",
       "excludedDomains": [],
-      "allowedDomains": [],
+      "allowedDomains": [
+        ".cu",
+        ".com",
+        ".org"
+      ],
       "profileGroup": "Латинская Америка",
       "queryGroupsRevision": 2,
       "queryGroups": [
