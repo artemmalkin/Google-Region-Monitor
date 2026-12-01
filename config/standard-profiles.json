@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-01T11:36:05.004Z",
+  "updatedAt": "2026-12-01T11:51:25.084Z",
   "profiles": [
     {
       "id": "argentina",
@@ -107,10 +107,13 @@
       "interfaceLang": "es",
       "resultLangs": "es",
       "region": "BO",
-      "excludedDomains": [],
+      "excludedDomains": [
+        "es-us.noticias.yahoo.com"
+      ],
       "allowedDomains": [
         ".bo",
-        ".com"
+        ".com",
+        ".org"
       ],
       "profileGroup": "Латинская Америка",
       "queryGroupsRevision": 2,
