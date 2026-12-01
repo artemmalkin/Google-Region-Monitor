@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-01T08:53:22.060Z",
+  "updatedAt": "2026-12-01T08:56:05.891Z",
   "profiles": [
     {
       "id": "argentina",
@@ -386,7 +386,7 @@
       ],
       "allowedDomains": [
         ".cn",
-        ".com.cn",
+        "com.cn",
         ".net",
         ".org",
         ".news"
