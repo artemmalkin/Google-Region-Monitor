@@ -26,7 +26,7 @@ function loadRemoteSettingsValidator() {
   const start = sidepanel.indexOf('function validateRemoteMonitorSettings(value)');
   const end = sidepanel.indexOf('async function applyRemoteMonitorSettings', start);
   assert.ok(start >= 0 && end > start, 'remote settings validator should exist');
-  const context = {};
+  const context = { VALID_SEARCH_MODES: ['browser', '2captcha', '2captcha-scrape', '2captcha+scrape'] };
   vm.runInNewContext(
     `${sidepanel.slice(start, end)}\nglobalThis.validateRemoteMonitorSettings = validateRemoteMonitorSettings;`,
     context
@@ -81,7 +81,7 @@ test('GitHub Release can remotely disable the regionality menu without overwriti
   const context = {
     REGIONALITY_REMOTE_SETTING_KEY: 'mediaRegionalityCheckEnabled',
     GITHUB_CONFIG: { owner: 'example-owner', repository: 'example-repo' },
-    fetch: async () => ({ ok: true, json: async () => ({ body: releaseBody, tag_name: 'v1.11.1' }) }),
+    fetch: async () => ({ ok: true, json: async () => ({ body: releaseBody, tag_name: 'v1.12.0' }) }),
     chrome: {
       storage: { local: {
         get: async () => ({ remoteMonitorSettings: savedSettings }),

@@ -553,7 +553,7 @@
       "id": "mexico",
       "name": "Мексика",
       "interfaceLang": "es-419",
-      "resultLangs": "es",
+      "resultLangs": "es, en",
       "region": "MX",
       "excludedDomains": [],
       "profileGroup": "Латинская Америка",

@@ -16,8 +16,9 @@ function extractBetween(startMarker, endMarker) {
 const validationSource = extractBetween('function validateRemoteMonitorSettings(', '\nasync function applyRemoteMonitorSettings(');
 const parserSource = extractBetween('function extractReleaseAnnouncements(', '\nfunction renderMonitorAnnouncements(');
 const { validateRemoteMonitorSettings, extractReleaseAnnouncements } = new Function(
+  'VALID_SEARCH_MODES',
   `${validationSource}\n${parserSource}\nreturn { validateRemoteMonitorSettings, extractReleaseAnnouncements };`
-)();
+)(['browser', '2captcha', '2captcha-scrape', '2captcha+scrape']);
 
 test('valid GRM-SETTINGS JSON is extracted from release notes and normalized as shared settings', () => {
   const releaseBody = [
@@ -114,8 +115,122 @@ test('schema validation enforces types, values, and numeric limits', () => {
   assert.equal(validateRemoteMonitorSettings(['d']).ok, false);
 });
 
+test('release settings JSON example and schema cover every configurable Release field', () => {
+  const root = path.join(__dirname, '..');
+  const example = JSON.parse(fs.readFileSync(path.join(root, 'config', 'release-settings.example.json'), 'utf8'));
+  const schema = JSON.parse(fs.readFileSync(path.join(root, 'config', 'release-settings.schema.json'), 'utf8'));
+  const expectedKeys = [
+    'searchModePolicy', 'availableSearchModes', 'defaultSearchMode', 'period', 'maxPages',
+    'googleSearchMinIntervalSeconds', 'twoCaptchaMaxConcurrentTasks', 'twoCaptchaGoogleSearchType',
+    'twoCaptchaGoogleSearchWithAi', 'mediaRegionalityCheckEnabled', 'chatGPTRegionFilterEnabled',
+    'chatGPTReasoningEnabled', 'chatGPTReasoningEffort'
+  ];
+  for (const key of expectedKeys) {
+    assert.ok(Object.hasOwn(schema.properties, key), `Missing schema property ${key}`);
+    assert.ok(Object.hasOwn(example, key), `Missing example property ${key}`);
+  }
+  assert.equal(validateRemoteMonitorSettings(example).ok, true);
+  assert.equal(Object.hasOwn(schema.properties, 'twoCaptchaApiKey'), false);
+  const readme = fs.readFileSync(path.join(root, 'README.md'), 'utf8');
+  for (const key of [...expectedKeys, 'fixedSearchMode', 'searchBackend']) {
+    assert.match(readme, new RegExp(`\`${key}\``), `README should document ${key}`);
+  }
+});
+
+test('Release can restrict user choices or lock the combined Google Search API + Scrape mode', () => {
+  const selectable = validateRemoteMonitorSettings({
+    searchModePolicy: 'user-choice',
+    availableSearchModes: ['2captcha-scrape', 'browser'],
+    defaultSearchMode: '2captcha-scrape'
+  });
+  assert.equal(selectable.ok, true);
+
+  const fixedCombined = validateRemoteMonitorSettings({
+    searchModePolicy: 'fixed',
+    fixedSearchMode: '2captcha+scrape'
+  });
+  assert.equal(fixedCombined.ok, true);
+
+  assert.equal(validateRemoteMonitorSettings({
+    searchModePolicy: 'fixed'
+  }).ok, false);
+  assert.equal(validateRemoteMonitorSettings({
+    searchModePolicy: 'user-choice',
+    availableSearchModes: ['browser'],
+    defaultSearchMode: '2captcha-scrape'
+  }).ok, false);
+  assert.equal(validateRemoteMonitorSettings({
+    availableSearchModes: ['browser', 'browser']
+  }).ok, false);
+  assert.equal(validateRemoteMonitorSettings({
+    searchBackend: 'browser',
+    searchModePolicy: 'user-choice',
+    availableSearchModes: ['browser']
+  }).ok, false);
+});
+
+test('fixed mode hides every alternative and leaves only the enforced search mode visible', () => {
+  const helperSource = [
+    extractBetween('function getRemoteSearchModeConfiguration() {', '\nfunction isSearchModeAvailable('),
+    extractBetween("function syncSearchModeControls(preferredMode = '') {", '\nfunction isSearchModeAvailable(')
+  ].join('\n');
+  const options = ['browser', '2captcha', '2captcha-scrape', '2captcha+scrape'].map((value) => ({
+    value, textContent: value, hidden: false
+  }));
+  const select = {
+    options,
+    value: 'browser',
+    disabled: false,
+    querySelector: (selector) => options.find((option) => selector === `option[value=\"${option.value}\"]`) || null
+  };
+  const status = { textContent: '' };
+  const elements = { 'search-backend': select, 'search-mode-status': status };
+  const sync = new Function('VALID_SEARCH_MODES', 'DEFAULT_AVAILABLE_SEARCH_MODES', 'remoteMonitorSettings', 'isRunning', 'elements', `
+    const normalizeSearchMode = (mode) => VALID_SEARCH_MODES.includes(mode) ? mode : 'browser';
+    const $ = (id) => elements[id];
+    ${helperSource}
+    return syncSearchModeControls;
+  `)(['browser', '2captcha', '2captcha-scrape', '2captcha+scrape'], ['browser', '2captcha', '2captcha-scrape', '2captcha+scrape'], {
+    searchModePolicy: 'fixed',
+    fixedSearchMode: '2captcha+scrape'
+  }, false, elements);
+  sync('browser');
+  assert.equal(select.value, '2captcha+scrape');
+  assert.equal(select.disabled, true);
+  assert.deepEqual(options.filter((option) => !option.hidden).map((option) => option.value), ['2captcha+scrape']);
+  assert.match(status.textContent, /Режим фиксирован/);
+});
+
+test('provider page merger combines API and Scrape results by page and deduplicates URLs', () => {
+  const helperSource = extractBetween('function getSearchResultPageNumber(', '\nfunction buildMonitorReportQueryList(');
+  const merge = new Function(`${helperSource}\nreturn mergeProviderSearchPages;`)();
+  const pages = merge([
+    { key: 'google_search', label: 'Google Search API', result: { pages: [
+      { url: 'https://www.google.com/search?q=x', results: [{ url: 'https://example.com/a', title: 'API A' }, { url: 'https://example.com/b', title: 'API B' }] }
+    ] } },
+    { key: 'scrape', label: '2Captcha Scrape', result: { pages: [
+      { url: 'https://www.google.com/search?q=x&start=0', results: [{ url: 'https://example.com/a#top', title: 'Scrape A' }, { url: 'https://example.com/c', title: 'Scrape C' }] },
+      { url: 'https://www.google.com/search?q=x&start=10', results: [{ url: 'https://example.com/d', title: 'Scrape D' }] }
+    ] } }
+  ]);
+  assert.equal(pages.length, 2);
+  assert.deepEqual(pages[0].sourceBackends, ['google_search', 'scrape']);
+  assert.equal(pages[0].results.length, 3);
+  assert.deepEqual(pages[0].results[0].searchSources, ['Google Search API', '2Captcha Scrape']);
+  assert.equal(pages[1].pageNumber, 2);
+  assert.equal(pages[1].results[0].url, 'https://example.com/d');
+});
+
+test('combined mode starts API and Scrape providers together and uses one shared task semaphore', () => {
+  assert.match(source, /const settledProviders = await Promise\.allSettled\(providers\.map\(\(provider\) => provider\.run\(\)\)\)/);
+  assert.match(source, /async function withTwoCaptchaTaskSlot/);
+  assert.match(source, /function mergeProviderSearchPages/);
+});
+
 test('centrally managed controls are locked and the user API key is excluded from the schema', () => {
-  assert.match(source, /\['searchBackend', 'search-backend'\]/);
+  assert.match(source, /function syncSearchModeControls/);
+  assert.match(source, /availableSearchModes/);
+  assert.match(source, /fixedSearchMode/);
   assert.match(source, /\['twoCaptchaMaxConcurrentTasks', 'two-captcha-max-concurrent-tasks'\]/);
   assert.match(source, /\['twoCaptchaGoogleSearchType', 'two-captcha-google-search-type'\]/);
   assert.match(source, /\['twoCaptchaGoogleSearchWithAi', 'two-captcha-google-search-with-ai'\]/);
@@ -172,8 +287,13 @@ test('monitor UI overlays only remotely configured fields and keeps local creden
   const helperSource = [
     validationSource,
     extractFunctionSource('function normalizeGoogleSearchMinInterval(value) {', "\n$('google-search-min-interval-seconds').addEventListener"),
+    extractFunctionSource('function normalizeSearchMode(value) {', '\nfunction normalizeTwoCaptchaConcurrency(value) {'),
     extractFunctionSource('function normalizeTwoCaptchaConcurrency(value) {', '\nfunction normalizeTwoCaptchaGoogleSearchType(value) {'),
-    extractFunctionSource('function normalizeTwoCaptchaGoogleSearchType(value) {', '\nfunction hasRemoteMonitorSetting('),
+    extractFunctionSource('function normalizeTwoCaptchaGoogleSearchType(value) {', '\nfunction buildTwoCaptchaGoogleSearchApiUrl('),
+    extractFunctionSource('function getRemoteSearchModeConfiguration() {', '\nfunction isSearchModeAvailable('),
+    extractFunctionSource("function syncSearchModeControls(preferredMode = '') {", '\nfunction isSearchModeAvailable('),
+    extractFunctionSource('function isSearchModeAvailable(mode) {', '\nfunction normalizeTwoCaptchaConcurrency('),
+    extractFunctionSource('function syncTwoCaptchaGoogleSearchControls() {', '\nfunction syncRemoteMonitorSettingControls() {'),
     extractFunctionSource('function hasRemoteMonitorSetting(', '\nasync function loadMonitorSettingsFromStorage('),
     extractFunctionSource('function syncRemoteMonitorSettingControls(', '\nfunction renderRemoteMonitorSettingsStatus('),
     extractFunctionSource('function renderRemoteMonitorSettingsStatus(', '\nasync function loadMonitorSettingsFromStorage('),
@@ -198,9 +318,19 @@ test('monitor UI overlays only remotely configured fields and keeps local creden
       twoCaptchaGoogleSearchType: 'web_news',
       twoCaptchaGoogleSearchWithAi: true
     },
-    remoteMonitorSettingsVersion: '1.11.1'
+    remoteMonitorSettingsVersion: '1.12.0'
   };
   const elements = {};
+  const searchOptions = [
+    { value: 'browser', textContent: 'Обычный режим — мой браузер', hidden: false },
+    { value: '2captcha', textContent: 'Google Search API', hidden: false },
+    { value: '2captcha-scrape', textContent: '2Captcha Scrape', hidden: false },
+    { value: '2captcha+scrape', textContent: 'Google Search API + Scrape', hidden: false }
+  ];
+  elements['search-backend'] = {
+    value: '', disabled: false, options: searchOptions,
+    querySelector: (selector) => searchOptions.find((option) => selector === `option[value=\"${option.value}\"]`) || null
+  };
   const localChrome = { storage: { local: { get: async (fallbacks) => ({ ...fallbacks, ...defaults }) } } };
   const loader = new Function('chrome', 'elements', `
     const $ = (id) => elements[id] || (elements[id] = { value: '', checked: false, disabled: false, hidden: false, textContent: '', classList: { toggle() {} } });
@@ -213,6 +343,9 @@ test('monitor UI overlays only remotely configured fields and keeps local creden
     const REMOTE_MONITOR_SETTINGS_STORAGE_KEY = 'remoteMonitorSettings';
     const REMOTE_MONITOR_SETTINGS_VERSION_STORAGE_KEY = 'remoteMonitorSettingsVersion';
     const SEARCH_BACKEND_SETTING = 'googleSearchBackend';
+    const SEARCH_MODE_SETTING = 'googleSearchMode';
+    const VALID_SEARCH_MODES = ['browser', '2captcha', '2captcha-scrape', '2captcha+scrape'];
+    const DEFAULT_AVAILABLE_SEARCH_MODES = [...VALID_SEARCH_MODES];
     const TWO_CAPTCHA_KEY_SETTING = 'twoCaptchaApiKey';
     const TWO_CAPTCHA_CONCURRENCY_SETTING = 'twoCaptchaMaxConcurrentTasks';
     const TWO_CAPTCHA_GOOGLE_SEARCH_TYPE_SETTING = 'twoCaptchaGoogleSearchType';
@@ -248,4 +381,20 @@ test('monitor UI overlays only remotely configured fields and keeps local creden
   assert.equal(elements['two-captcha-google-search-type'].disabled, true);
   assert.equal(elements['two-captcha-google-search-with-ai'].checked, true);
   assert.equal(elements['two-captcha-google-search-with-ai'].disabled, true);
+
+  // On a fresh install there is no saved local mode; the Release default must win.
+  defaults.googleSearchBackend = '';
+  defaults.googleSearchMode = '';
+  defaults.remoteMonitorSettings = {
+    searchModePolicy: 'user-choice',
+    availableSearchModes: ['2captcha-scrape', 'browser'],
+    defaultSearchMode: '2captcha-scrape'
+  };
+  elements['search-backend'].value = '';
+  await loader(localChrome, elements)();
+  assert.equal(elements['search-backend'].value, '2captcha-scrape');
+  assert.equal(elements['search-backend'].disabled, false);
+  assert.equal(searchOptions.find((option) => option.value === 'browser').hidden, false);
+  assert.equal(searchOptions.find((option) => option.value === '2captcha').hidden, true);
+  assert.equal(searchOptions.find((option) => option.value === '2captcha-scrape').hidden, false);
 });

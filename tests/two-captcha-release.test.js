@@ -20,10 +20,10 @@ function extractFunction(startMarker, endMarker, returnName) {
   return new Function(`${source.slice(start, end)}\nreturn ${returnName};`)();
 }
 
-test('release version and manifest are prepared for v1.11.1', () => {
-  assert.equal(manifest.version, '1.11.1');
-  assert.match(readme, /Chrome extension v1\.11\.1/);
-  assert.match(githubUpdates, /Обновления Google Region Monitor — v1\.11\.1/);
+test('release version and manifest are prepared for v1.12.0', () => {
+  assert.equal(manifest.version, '1.12.0');
+  assert.match(readme, /Chrome extension v1\.12\.0/);
+  assert.match(githubUpdates, /Обновления Google Region Monitor — v1\.12\.0/);
   assert.match(githubUpdates, /## 1\.10\.9 — разрешённые домены/);
   assert.match(readme, /## Изменения версии 1\.11\.1/);
   assert.match(readme, /twoCaptchaGoogleSearchType/);

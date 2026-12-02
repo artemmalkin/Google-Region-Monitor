@@ -1,0 +1,387 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/artemmalkin/Google-Region-Monitor/blob/master/config/release-settings.schema.json",
+  "title": "Google Region Monitor — GRM-SETTINGS",
+  "description": "Allowlisted settings accepted from the GRM-SETTINGS JSON block in the latest GitHub Release description.",
+  "type": "object",
+  "additionalProperties": false,
+  "$defs": {
+    "searchMode": {
+      "type": "string",
+      "enum": [
+        "browser",
+        "2captcha",
+        "2captcha-scrape",
+        "2captcha+scrape"
+      ]
+    }
+  },
+  "properties": {
+    "searchBackend": {
+      "$ref": "#/$defs/searchMode",
+      "deprecated": true,
+      "description": "Legacy compatibility field. When used without the new mode-policy fields, it fixes the selected mode. Do not mix it with the new policy fields."
+    },
+    "searchModePolicy": {
+      "type": "string",
+      "enum": [
+        "user-choice",
+        "fixed"
+      ],
+      "default": "user-choice",
+      "description": "Whether users choose from availableSearchModes or the configured fixedSearchMode is enforced."
+    },
+    "availableSearchModes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/searchMode"
+      },
+      "default": [
+        "browser",
+        "2captcha",
+        "2captcha-scrape",
+        "2captcha+scrape"
+      ]
+    },
+    "defaultSearchMode": {
+      "$ref": "#/$defs/searchMode",
+      "description": "Initial selection when no saved local mode exists. It must also appear in availableSearchModes when that list is provided."
+    },
+    "fixedSearchMode": {
+      "$ref": "#/$defs/searchMode",
+      "description": "Required for searchModePolicy=fixed. It must also appear in availableSearchModes when that list is provided."
+    },
+    "period": {
+      "type": "string",
+      "enum": [
+        "h",
+        "d",
+        "w",
+        "m",
+        "y",
+        "all"
+      ],
+      "default": "d"
+    },
+    "maxPages": {
+      "type": "integer",
+      "enum": [
+        1,
+        2,
+        3,
+        5,
+        10
+      ],
+      "default": 3
+    },
+    "googleSearchMinIntervalSeconds": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 600,
+      "default": 2,
+      "description": "Browser Google-search interval; it does not limit 2Captcha API/Scrape tasks."
+    },
+    "twoCaptchaMaxConcurrentTasks": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10,
+      "default": 3,
+      "description": "Global maximum number of active 2Captcha tasks, shared by Google Search API and Scrape in combined mode."
+    },
+    "twoCaptchaGoogleSearchType": {
+      "type": "string",
+      "enum": [
+        "web",
+        "news",
+        "web_news",
+        "ai_mode"
+      ],
+      "default": "web"
+    },
+    "twoCaptchaGoogleSearchWithAi": {
+      "type": "boolean",
+      "default": true
+    },
+    "mediaRegionalityCheckEnabled": {
+      "type": "boolean",
+      "default": true
+    },
+    "chatGPTRegionFilterEnabled": {
+      "type": "boolean",
+      "default": true
+    },
+    "chatGPTReasoningEnabled": {
+      "type": "boolean",
+      "default": false
+    },
+    "chatGPTReasoningEffort": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "xhigh"
+      ],
+      "default": "medium"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "searchModePolicy": {
+            "const": "fixed"
+          }
+        },
+        "required": [
+          "searchModePolicy"
+        ]
+      },
+      "then": {
+        "required": [
+          "fixedSearchMode"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "searchModePolicy": {
+            "const": "user-choice"
+          }
+        },
+        "required": [
+          "searchModePolicy"
+        ]
+      },
+      "then": {
+        "not": {
+          "required": [
+            "fixedSearchMode"
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "fixedSearchMode"
+        ]
+      },
+      "then": {
+        "required": [
+          "searchModePolicy"
+        ],
+        "properties": {
+          "searchModePolicy": {
+            "const": "fixed"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "searchBackend"
+        ]
+      },
+      "then": {
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "searchModePolicy"
+              ]
+            },
+            {
+              "required": [
+                "availableSearchModes"
+              ]
+            },
+            {
+              "required": [
+                "defaultSearchMode"
+              ]
+            },
+            {
+              "required": [
+                "fixedSearchMode"
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "defaultSearchMode": {
+            "const": "browser"
+          }
+        },
+        "required": [
+          "defaultSearchMode"
+        ]
+      },
+      "then": {
+        "properties": {
+          "availableSearchModes": {
+            "contains": {
+              "const": "browser"
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "defaultSearchMode": {
+            "const": "2captcha"
+          }
+        },
+        "required": [
+          "defaultSearchMode"
+        ]
+      },
+      "then": {
+        "properties": {
+          "availableSearchModes": {
+            "contains": {
+              "const": "2captcha"
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "defaultSearchMode": {
+            "const": "2captcha-scrape"
+          }
+        },
+        "required": [
+          "defaultSearchMode"
+        ]
+      },
+      "then": {
+        "properties": {
+          "availableSearchModes": {
+            "contains": {
+              "const": "2captcha-scrape"
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "defaultSearchMode": {
+            "const": "2captcha+scrape"
+          }
+        },
+        "required": [
+          "defaultSearchMode"
+        ]
+      },
+      "then": {
+        "properties": {
+          "availableSearchModes": {
+            "contains": {
+              "const": "2captcha+scrape"
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "fixedSearchMode": {
+            "const": "browser"
+          }
+        },
+        "required": [
+          "fixedSearchMode"
+        ]
+      },
+      "then": {
+        "properties": {
+          "availableSearchModes": {
+            "contains": {
+              "const": "browser"
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "fixedSearchMode": {
+            "const": "2captcha"
+          }
+        },
+        "required": [
+          "fixedSearchMode"
+        ]
+      },
+      "then": {
+        "properties": {
+          "availableSearchModes": {
+            "contains": {
+              "const": "2captcha"
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "fixedSearchMode": {
+            "const": "2captcha-scrape"
+          }
+        },
+        "required": [
+          "fixedSearchMode"
+        ]
+      },
+      "then": {
+        "properties": {
+          "availableSearchModes": {
+            "contains": {
+              "const": "2captcha-scrape"
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "fixedSearchMode": {
+            "const": "2captcha+scrape"
+          }
+        },
+        "required": [
+          "fixedSearchMode"
+        ]
+      },
+      "then": {
+        "properties": {
+          "availableSearchModes": {
+            "contains": {
+              "const": "2captcha+scrape"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

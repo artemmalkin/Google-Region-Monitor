@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Google Region Monitor",
-  "version": "1.11.1",
+  "version": "1.12.0",
   "description": "Мониторинг Google Search API, 2Captcha Scrape, профили, отчёты и проверка региональности СМИ/соцсетей.",
   "minimum_chrome_version": "116",
   "permissions": [

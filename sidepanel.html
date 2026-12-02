@@ -153,13 +153,15 @@
           <option value="browser">Обычный режим — мой браузер</option>
           <option value="2captcha">2Captcha Google Search API (структурированные результаты)</option>
           <option value="2captcha-scrape">2Captcha Scrape (HTML каждой страницы)</option>
+          <option value="2captcha+scrape">Google Search API + Scrape одновременно</option>
         </select>
+        <p id="search-mode-status" class="field-help" aria-live="polite">Режим можно выбрать самостоятельно.</p>
         <div id="two-captcha-settings" class="api-settings" hidden>
           <label class="field-label" for="two-captcha-api-key">API-ключ 2Captcha</label>
           <input id="two-captcha-api-key" type="password" autocomplete="off" placeholder="Введите API key">
           <button id="save-two-captcha-key" class="button button-secondary button-compact" type="button">Сохранить API-ключ</button>
-          <p class="field-help">Ключ хранится локально в Chrome Storage. Во время мониторинга выполняются только задания выбранного метода. Баланс запрашивается отдельно и только по нажатию кнопки. Не публикуйте ключ и не добавляйте его в GitHub.</p>
-          <label class="field-label" for="two-captcha-max-concurrent-tasks">Максимум одновременных заданий 2Captcha</label>
+          <p class="field-help">Ключ хранится локально в Chrome Storage. При выборе Google Search API + Scrape оба метода запускаются параллельно; общий лимит одновременных заданий применяется к обоим методам вместе. Баланс запрашивается отдельно и только по нажатию кнопки. Не публикуйте ключ и не добавляйте его в GitHub.</p>
+          <label class="field-label" for="two-captcha-max-concurrent-tasks">Максимум одновременных заданий 2Captcha (API + Scrape вместе)</label>
           <input id="two-captcha-max-concurrent-tasks" type="number" min="1" max="10" step="1" value="3" inputmode="numeric">
           <p class="field-help">От 1 до 10. Это общий лимит для всех поисковых запросов и страниц отчёта. По умолчанию — 3; увеличивайте постепенно. 2Captcha не публикует единый числовой предел параллельных заданий, поэтому при перегрузке расширение учитывает Retry-After и повторяет безопасные запросы.</p>
           <div id="two-captcha-google-search-settings" class="google-search-api-settings" hidden>

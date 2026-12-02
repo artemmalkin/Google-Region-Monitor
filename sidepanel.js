@@ -1567,7 +1567,7 @@ function createReportHtml(report) {
         ? `<section class="ai-overview"><h4>Ответ Google AI</h4><div class="ai-overview-text">${escapeHtml(page.aiOverview.text)}</div></section>`
         : '';
       const resultCards = page.results.map((result, index) => {
-        const resultMeta = [result.searchTypeLabel, result.source, result.time].filter(Boolean).join(' · ');
+        const resultMeta = [result.searchSources?.join(' + '), result.searchTypeLabel, result.source, result.time].filter(Boolean).join(' · ');
         return `
         <article class="result" data-report-result-card="true">
           <div class="result-number">${index + 1}. Страница ${pageNumber}</div>
@@ -1603,7 +1603,7 @@ function createReportHtml(report) {
 <style>
 :root{font-family:Arial,Helvetica,sans-serif;color:#202124;background:#f7f8fa}body{margin:0;padding:28px;max-width:1100px;margin-inline:auto}header{padding:22px;background:#fff;border:1px solid #e3e6eb;border-radius:14px;margin-bottom:22px}h1{font-size:24px;margin:0 0 10px}h2{font-size:19px;margin:0 0 14px}h3{font-size:15px;margin:6px 0}p{line-height:1.5}.meta,.url{font-size:12px;color:#687078;overflow-wrap:anywhere}.url-hint{margin-top:4px;color:#7a5a16;font-size:11px}.query{padding:18px;background:#fff;border:1px solid #e3e6eb;border-radius:14px;margin:16px 0}.page{border-top:1px solid #e9ecef;padding-top:12px;margin-top:14px}.result{padding:12px 0;border-top:1px dashed #e5e8ec}.result:first-of-type{border-top:0}.result-number{font-size:11px;color:#687078}.result a{color:#1558b0;text-decoration:none}.result a:hover{text-decoration:underline}.result p{margin:7px 0}.ai-overview{margin:12px 0;padding:13px;border:1px solid #d7e3f7;border-radius:10px;background:#f6f9ff}.ai-overview h4{margin:0 0 8px;font-size:13px}.ai-overview-text{white-space:pre-wrap;line-height:1.55}.warning{color:#a50e0e;background:#fce8e6;padding:10px;border-radius:8px}.filter-summary{padding:10px 12px;background:#f1f5fb;border-radius:8px;font-size:12px}.filter-summary.warning{color:#8b1e1e;background:#fce8e6}.hidden-results{margin:18px 0;padding:14px 16px;background:#fff;border:1px solid #e3e6eb;border-radius:12px}.hidden-results summary,.page-statistics summary{cursor:pointer;font-weight:700;color:#3c4043}.page-statistics{margin:12px 0;padding:12px 14px;background:#fff;border:1px solid #e3e6eb;border-radius:10px;font-size:12px}.page-statistics-table-wrap{overflow-x:auto}.page-statistics table{width:100%;border-collapse:collapse;margin-top:10px}.page-statistics th,.page-statistics td{padding:7px 9px;border-top:1px solid #e9ecef;text-align:left;vertical-align:top}.page-statistics th{white-space:nowrap;color:#5f6368}.hidden-intro{font-size:12px;color:#687078}.hidden-result{padding:12px 0;border-top:1px dashed #e5e8ec}.exclusion-reason{padding:9px 11px;background:#fff7e6;border-radius:7px;font-size:12px}footer{color:#687078;font-size:11px;margin-top:20px}@media print{body{padding:0;background:#fff}.query,header{break-inside:avoid}}
 </style></head><body>
-<header><h1>Отчёт мониторинга Google</h1><p><b>Профиль:</b> ${escapeHtml(report.profile.name)}${queryModeSummary}<br><b>Язык интерфейса Google (hl):</b> ${escapeHtml(report.profile.interfaceLang || 'не задан')}<br><b>Языки результатов в профиле:</b> ${escapeHtml(report.profile.resultLangs || 'не заданы')}<br><b>Фактический фильтр результатов (lr):</b> ${resultLanguageFilterSummary}<br><b>Регион (gl):</b> ${escapeHtml(report.profile.region || 'по умолчанию')}<br><b>Передача настроек:</b> язык интерфейса и регион передаются в ссылке поиска; фильтр lr добавляется только для документированных Google языковых кодов<br><b>Похожие результаты:</b> ${report.searchBackend === '2captcha' ? 'параметр filter=0 не поддерживается Google Search API' : report.searchBackend === '2captcha-scrape' ? 'параметр filter=0 передаётся в URL Google' : 'запрошено включение (filter=0)'}${report.searchBackend === '2captcha' ? `<br><b>Тип поиска 2Captcha:</b> ${report.twoCaptchaGoogleSearchType === 'news' ? 'Новости (News, udm=12)' : report.twoCaptchaGoogleSearchType === 'web_news' ? 'Веб-выдача + Новости (два метода)' : report.twoCaptchaGoogleSearchType === 'ai_mode' ? 'AI Mode (udm=50)' : 'Обычная веб-выдача'}<br><b>AI Overview:</b> ${['web', 'web_news'].includes(report.twoCaptchaGoogleSearchType) ? (report.twoCaptchaGoogleSearchWithAi ? 'сбор включён для Web (with_ai=true)' : 'сбор выключен для Web (with_ai=false)') : 'отдельный режим поиска; with_ai не применяется'}` : ''}<br><b>Период:</b> ${escapeHtml(report.periodLabel)}<br><b>Источник выдачи:</b> ${report.searchBackend === '2captcha' ? '2Captcha Google Search API' : report.searchBackend === '2captcha-scrape' ? '2Captcha Scrape (HTML постранично)' : 'Браузер пользователя'}<br><b>Минимальный интервал Google:</b> ${report.searchBackend.startsWith('2captcha') ? `не применяется; максимум ${Number(report.twoCaptchaMaxConcurrentTasks || 1)} одновременных заданий` : `${Number(report.googleSearchMinIntervalSeconds ?? 2)} сек.`}<br><b>Создан:</b> ${escapeHtml(report.createdAt)}<br><b>Выбрано запросов:</b> ${report.selectedQueryCount || report.queries.length}<br><b>Запросов начато:</b> ${Number(report.startedQueryCount ?? report.queries.length)}<br><b>Статус:</b> ${report.stoppedByUser ? 'Остановлен пользователем; включены уже собранные результаты' : report.googleBlocked ? 'Google ограничил запросы; сохранены ранее собранные результаты' : 'Завершён'}</p>${resultsSummary}${pageStatsSummary}${pageStatsDetails}${domainFilterSummary}${filterSummary}${gotoSummary}</header>
+<header><h1>Отчёт мониторинга Google</h1><p><b>Профиль:</b> ${escapeHtml(report.profile.name)}${queryModeSummary}<br><b>Язык интерфейса Google (hl):</b> ${escapeHtml(report.profile.interfaceLang || 'не задан')}<br><b>Языки результатов в профиле:</b> ${escapeHtml(report.profile.resultLangs || 'не заданы')}<br><b>Фактический фильтр результатов (lr):</b> ${resultLanguageFilterSummary}<br><b>Регион (gl):</b> ${escapeHtml(report.profile.region || 'по умолчанию')}<br><b>Передача настроек:</b> язык интерфейса и регион передаются в ссылке поиска; фильтр lr добавляется только для документированных Google языковых кодов<br><b>Похожие результаты:</b> ${report.searchBackend === '2captcha' ? 'параметр filter=0 не поддерживается Google Search API' : report.searchBackend === '2captcha-scrape' ? 'параметр filter=0 передаётся в URL Google' : report.searchBackend === '2captcha+scrape' ? 'filter=0 передаётся в Scrape; Google Search API этот параметр не поддерживает' : 'запрошено включение (filter=0)'}${['2captcha', '2captcha+scrape'].includes(report.searchBackend) ? `<br><b>Тип поиска Google Search API:</b> ${report.twoCaptchaGoogleSearchType === 'news' ? 'Новости (News, udm=12)' : report.twoCaptchaGoogleSearchType === 'web_news' ? 'Веб-выдача + Новости (два метода)' : report.twoCaptchaGoogleSearchType === 'ai_mode' ? 'AI Mode (udm=50)' : 'Обычная веб-выдача'}<br><b>AI Overview:</b> ${['web', 'web_news'].includes(report.twoCaptchaGoogleSearchType) ? (report.twoCaptchaGoogleSearchWithAi ? 'сбор включён для Web (with_ai=true)' : 'сбор выключен для Web (with_ai=false)') : 'отдельный режим поиска; with_ai не применяется'}` : ''}<br><b>Период:</b> ${escapeHtml(report.periodLabel)}<br><b>Источник выдачи:</b> ${report.searchBackend === '2captcha' ? '2Captcha Google Search API' : report.searchBackend === '2captcha-scrape' ? '2Captcha Scrape (HTML постранично)' : report.searchBackend === '2captcha+scrape' ? 'Google Search API + 2Captcha Scrape (одновременный сбор)' : 'Браузер пользователя'}<br><b>Минимальный интервал Google:</b> ${report.searchBackend.startsWith('2captcha') ? `не применяется; общий предел — ${Number(report.twoCaptchaMaxConcurrentTasks || 1)} одновременных заданий 2Captcha` : `${Number(report.googleSearchMinIntervalSeconds ?? 2)} сек.`}<br><b>Создан:</b> ${escapeHtml(report.createdAt)}<br><b>Выбрано запросов:</b> ${report.selectedQueryCount || report.queries.length}<br><b>Запросов начато:</b> ${Number(report.startedQueryCount ?? report.queries.length)}<br><b>Статус:</b> ${report.stoppedByUser ? 'Остановлен пользователем; включены уже собранные результаты' : report.googleBlocked ? 'Google ограничил запросы; сохранены ранее собранные результаты' : 'Завершён'}</p>${resultsSummary}${pageStatsSummary}${pageStatsDetails}${domainFilterSummary}${filterSummary}${gotoSummary}</header>
 ${rows}
 ${hiddenSection}
 <footer>Отчёт создан расширением Google Region Monitor. Ссылки на результаты открываются в новых вкладках.</footer>${createReportGoogleGotoResolverScript(gotoResolution.resolved, gotoResolution.total, domainFilter.excludedDomainList || [], domainFilter.allowedDomainList || [])}</body></html>`;
@@ -2005,14 +2005,97 @@ $('chatgpt-region-reasoning-effort').addEventListener('change', async (event) =>
   }
 });
 
-const SEARCH_BACKEND_SETTING = 'googleSearchBackend';
+const SEARCH_BACKEND_SETTING = 'googleSearchBackend'; // Legacy setting retained for existing installations.
+const SEARCH_MODE_SETTING = 'googleSearchMode';
 const TWO_CAPTCHA_KEY_SETTING = 'twoCaptchaApiKey';
 const TWO_CAPTCHA_CONCURRENCY_SETTING = 'twoCaptchaMaxConcurrentTasks';
 const TWO_CAPTCHA_GOOGLE_SEARCH_TYPE_SETTING = 'twoCaptchaGoogleSearchType';
 const TWO_CAPTCHA_GOOGLE_SEARCH_WITH_AI_SETTING = 'twoCaptchaGoogleSearchWithAi';
 const TWO_CAPTCHA_DEFAULT_CONCURRENCY = 3;
 const TWO_CAPTCHA_MAX_CONCURRENCY = 10;
+const VALID_SEARCH_MODES = ['browser', '2captcha', '2captcha-scrape', '2captcha+scrape'];
+const DEFAULT_AVAILABLE_SEARCH_MODES = [...VALID_SEARCH_MODES];
 let twoCaptchaMaxConcurrentTasks = TWO_CAPTCHA_DEFAULT_CONCURRENCY;
+
+function normalizeSearchMode(value) {
+  return VALID_SEARCH_MODES.includes(value) ? value : 'browser';
+}
+
+function getRemoteSearchModeConfiguration() {
+  const settings = remoteMonitorSettings || {};
+  const hasNewPolicy = ['searchModePolicy', 'availableSearchModes', 'defaultSearchMode', 'fixedSearchMode']
+    .some((key) => Object.prototype.hasOwnProperty.call(settings, key));
+
+  // Backward compatibility: the previous searchBackend field always forced one backend.
+  if (!hasNewPolicy && Object.prototype.hasOwnProperty.call(settings, 'searchBackend')) {
+    return {
+      policy: 'fixed',
+      fixedMode: normalizeSearchMode(settings.searchBackend),
+      availableModes: [normalizeSearchMode(settings.searchBackend)],
+      defaultMode: normalizeSearchMode(settings.searchBackend),
+      legacy: true
+    };
+  }
+
+  const policy = settings.searchModePolicy === 'fixed' ? 'fixed' : 'user-choice';
+  const fixedMode = policy === 'fixed' ? normalizeSearchMode(settings.fixedSearchMode) : '';
+  const listedModes = Array.isArray(settings.availableSearchModes)
+    ? settings.availableSearchModes.filter((mode) => VALID_SEARCH_MODES.includes(mode))
+    : [...DEFAULT_AVAILABLE_SEARCH_MODES];
+  // A fixed policy has no user-selectable alternatives, so hide all other options.
+  const safeAvailableModes = policy === 'fixed'
+    ? [fixedMode]
+    : (listedModes.length ? listedModes : ['browser']);
+  const defaultMode = safeAvailableModes.includes(settings.defaultSearchMode)
+    ? settings.defaultSearchMode
+    : safeAvailableModes[0];
+  return {
+    policy,
+    fixedMode,
+    availableModes: safeAvailableModes,
+    defaultMode,
+    legacy: false
+  };
+}
+
+function syncSearchModeControls(preferredMode = '') {
+  const select = $('search-backend');
+  const status = $('search-mode-status');
+  if (!select) return;
+  const config = getRemoteSearchModeConfiguration();
+  [...select.options].forEach((option) => {
+    option.hidden = !config.availableModes.includes(option.value);
+  });
+
+  const selectedMode = config.policy === 'fixed'
+    ? config.fixedMode
+    : (config.availableModes.includes(preferredMode) ? preferredMode : config.defaultMode);
+  select.value = config.availableModes.includes(selectedMode) ? selectedMode : config.availableModes[0];
+  select.disabled = isRunning || config.policy === 'fixed';
+
+  if (status) {
+    if (config.policy === 'fixed') {
+      const labels = {
+        browser: 'режим браузера',
+        '2captcha': 'Google Search API',
+        '2captcha-scrape': 'Scrape',
+        '2captcha+scrape': 'Google Search API + Scrape одновременно'
+      };
+      status.textContent = `Режим фиксирован сопровождающим: ${labels[select.value] || select.value}.`;
+    } else if (config.availableModes.length < VALID_SEARCH_MODES.length) {
+      status.textContent = `Доступны только режимы: ${config.availableModes.map((mode) => select.querySelector(`option[value="${mode}"]`)?.textContent || mode).join('; ')}. Выбор ограничен настройкой GitHub Release.`;
+    } else {
+      status.textContent = 'Режим можно выбрать самостоятельно.';
+    }
+  }
+}
+
+function isSearchModeAvailable(mode) {
+  const config = getRemoteSearchModeConfiguration();
+  return config.policy === 'fixed'
+    ? mode === config.fixedMode
+    : config.availableModes.includes(mode);
+}
 
 function normalizeTwoCaptchaConcurrency(value) {
   const parsed = Number(value);
@@ -2044,9 +2127,13 @@ function hasRemoteMonitorSetting(key) {
 }
 
 function syncTwoCaptchaGoogleSearchControls() {
-  const isGoogleSearchApi = $('search-backend').value === '2captcha';
+  const mode = normalizeSearchMode($('search-backend').value);
+  const isGoogleSearchApi = ['2captcha', '2captcha+scrape'].includes(mode);
+  const usesTwoCaptcha = mode !== 'browser';
   const settings = $('two-captcha-google-search-settings');
+  const twoCaptchaSettings = $('two-captcha-settings');
   if (settings) settings.hidden = !isGoogleSearchApi;
+  if (twoCaptchaSettings) twoCaptchaSettings.hidden = !usesTwoCaptcha;
   const searchType = normalizeTwoCaptchaGoogleSearchType($('two-captcha-google-search-type').value);
   $('two-captcha-google-search-type').disabled = isRunning || hasRemoteMonitorSetting('twoCaptchaGoogleSearchType');
   $('two-captcha-google-search-with-ai').disabled = isRunning
@@ -2057,7 +2144,6 @@ function syncTwoCaptchaGoogleSearchControls() {
 function syncRemoteMonitorSettingControls() {
   const managed = (key) => hasRemoteMonitorSetting(key);
   const controls = [
-    ['searchBackend', 'search-backend'],
     ['twoCaptchaMaxConcurrentTasks', 'two-captcha-max-concurrent-tasks'],
     ['twoCaptchaGoogleSearchType', 'two-captcha-google-search-type'],
     ['twoCaptchaGoogleSearchWithAi', 'two-captcha-google-search-with-ai'],
@@ -2068,6 +2154,7 @@ function syncRemoteMonitorSettingControls() {
     ['chatGPTReasoningEnabled', 'chatgpt-region-reasoning-enabled']
   ];
   controls.forEach(([key, id]) => { if ($(id)) $(id).disabled = isRunning || managed(key); });
+  syncSearchModeControls($('search-backend')?.value || '');
   const periodManaged = managed('period');
   $('period-start-date').disabled = isRunning || periodManaged;
   $('period-end-date').disabled = isRunning || periodManaged;
@@ -2099,7 +2186,13 @@ function renderRemoteMonitorSettingsStatus(errorMessage = '') {
   const regionalityStatus = Object.prototype.hasOwnProperty.call(remoteMonitorSettings || {}, 'mediaRegionalityCheckEnabled')
     ? (remoteMonitorSettings.mediaRegionalityCheckEnabled ? ' Проверка региональности СМИ и соцсетей через контекстное меню разрешена.' : ' Проверка региональности СМИ и соцсетей через контекстное меню удалённо отключена.')
     : '';
-  status.textContent = `${count} параметр(а) заданы сопровождающим в GitHub Release${remoteMonitorSettingsVersion ? ` v${remoteMonitorSettingsVersion}` : ''}. Эти поля заблокированы от локального изменения.${regionalityStatus} API-ключ 2Captcha по-прежнему хранится отдельно на устройстве каждого пользователя.`;
+  const modeConfig = getRemoteSearchModeConfiguration();
+  const modePolicyStatus = modeConfig.policy === 'fixed'
+    ? ' Режим поиска зафиксирован; пользователь не может его изменить.'
+    : modeConfig.availableModes.length < VALID_SEARCH_MODES.length
+      ? ' Список режимов выбора ограничен настройкой Release.'
+      : '';
+  status.textContent = `${count} параметр(а) заданы сопровождающим в GitHub Release${remoteMonitorSettingsVersion ? ` v${remoteMonitorSettingsVersion}` : ''}. Управляемые параметры заблокированы от локального изменения.${modePolicyStatus}${regionalityStatus} API-ключ 2Captcha по-прежнему хранится отдельно на устройстве каждого пользователя.`;
   container.hidden = false;
 }
 
@@ -2109,7 +2202,8 @@ async function loadMonitorSettingsFromStorage({ loadApiKey = true } = {}) {
     [REGION_CHATGPT_REASONING_SETTING]: false,
     [REGION_CHATGPT_REASONING_EFFORT_SETTING]: 'medium',
     [GOOGLE_SEARCH_MIN_INTERVAL_SETTING]: 2,
-    [SEARCH_BACKEND_SETTING]: 'browser',
+    [SEARCH_BACKEND_SETTING]: '',
+    [SEARCH_MODE_SETTING]: '',
     [TWO_CAPTCHA_KEY_SETTING]: '',
     [TWO_CAPTCHA_CONCURRENCY_SETTING]: TWO_CAPTCHA_DEFAULT_CONCURRENCY,
     [TWO_CAPTCHA_GOOGLE_SEARCH_TYPE_SETTING]: 'web',
@@ -2126,11 +2220,12 @@ async function loadMonitorSettingsFromStorage({ loadApiKey = true } = {}) {
     ? String(stored[REMOTE_MONITOR_SETTINGS_VERSION_STORAGE_KEY] || '')
     : '';
 
-  const validBackends = ['browser', '2captcha', '2captcha-scrape'];
-  const backend = hasRemoteMonitorSetting('searchBackend')
-    ? remoteMonitorSettings.searchBackend
-    : (validBackends.includes(stored[SEARCH_BACKEND_SETTING]) ? stored[SEARCH_BACKEND_SETTING] : 'browser');
-  $('search-backend').value = backend;
+  // Keep the empty fallback distinguishable from a saved choice so a Release
+  // defaultSearchMode can be applied on first install without overwriting user choices.
+  const storedMode = VALID_SEARCH_MODES.includes(stored[SEARCH_MODE_SETTING])
+    ? stored[SEARCH_MODE_SETTING]
+    : (VALID_SEARCH_MODES.includes(stored[SEARCH_BACKEND_SETTING]) ? stored[SEARCH_BACKEND_SETTING] : '');
+  syncSearchModeControls(storedMode);
 
   const concurrencyValue = hasRemoteMonitorSetting('twoCaptchaMaxConcurrentTasks')
     ? remoteMonitorSettings.twoCaptchaMaxConcurrentTasks
@@ -2172,7 +2267,7 @@ async function loadMonitorSettingsFromStorage({ loadApiKey = true } = {}) {
   $('chatgpt-region-reasoning-effort').value = ['low', 'medium', 'high', 'xhigh'].includes(effort) ? effort : 'medium';
 
   if (loadApiKey) $('two-captcha-api-key').value = stored[TWO_CAPTCHA_KEY_SETTING] || '';
-  $('two-captcha-settings').hidden = !backend.startsWith('2captcha');
+  $('two-captcha-settings').hidden = $('search-backend').value === 'browser';
   renderTwoCaptchaStats(stored.twoCaptchaLastReportStats || null);
   $('two-captcha-stats-updated').textContent = stored[TWO_CAPTCHA_KEY_SETTING]
     ? 'Статистика загружена из локального кэша. Для обновления баланса нажмите кнопку.'
@@ -2183,10 +2278,23 @@ async function loadMonitorSettingsFromStorage({ loadApiKey = true } = {}) {
 }
 
 $('search-backend').addEventListener('change', async (event) => {
-  const backend = ['2captcha', '2captcha-scrape'].includes(event.target.value) ? event.target.value : 'browser';
-  $('two-captcha-settings').hidden = !backend.startsWith('2captcha');
+  const mode = normalizeSearchMode(event.target.value);
+  if (!isSearchModeAvailable(mode)) {
+    syncSearchModeControls('');
+    return;
+  }
+  event.target.value = mode;
   syncTwoCaptchaGoogleSearchControls();
-  await chrome.storage.local.set({ [SEARCH_BACKEND_SETTING]: backend });
+  syncRemoteMonitorSettingControls();
+  const legacyBackend = mode === '2captcha+scrape' ? '2captcha' : mode;
+  try {
+    await chrome.storage.local.set({
+      [SEARCH_MODE_SETTING]: mode,
+      [SEARCH_BACKEND_SETTING]: legacyBackend
+    });
+  } catch (error) {
+    setStatus($('run-status'), `Не удалось сохранить режим поиска: ${error.message || String(error)}`, 'error');
+  }
 });
 $('two-captcha-google-search-type').addEventListener('change', async (event) => {
   const searchType = normalizeTwoCaptchaGoogleSearchType(event.target.value);
@@ -2369,19 +2477,24 @@ async function refreshTwoCaptchaStats(apiKey = '') {
     else historyErrors.push(`scrape: ${scrapeHistoryResult.reason?.message || scrapeHistoryResult.reason}`);
 
     const reportIds = storedReportIds.map((item) => typeof item === 'string' ? item : item?.responseId).filter(Boolean);
-    const selectedTaskType = $('search-backend').value === '2captcha-scrape' ? 'scrape' : 'google_search';
-    const selectedHistoryResult = selectedTaskType === 'scrape' ? scrapeHistoryResult : googleHistoryResult;
-    const selectedHistory = selectedHistoryResult.status === 'fulfilled' ? selectedHistoryResult.value : [];
+    const selectedMode = normalizeSearchMode($('search-backend').value);
+    const isMixedMode = selectedMode === '2captcha+scrape';
+    const selectedTaskTypes = selectedMode === '2captcha-scrape' ? ['scrape']
+      : (isMixedMode ? ['google_search', 'scrape'] : ['google_search']);
+    const selectedHistoryResults = selectedTaskTypes.map((type) => type === 'scrape' ? scrapeHistoryResult : googleHistoryResult);
+    const selectedHistoryAvailable = selectedHistoryResults.every((result) => result.status === 'fulfilled');
+    const selectedHistory = selectedHistoryResults.flatMap((result) => result.status === 'fulfilled' ? result.value : []);
     const selectedHistoryStats = summarizeTwoCaptchaTaskHistory(selectedHistory);
     const reportStats = summarizeTwoCaptchaTaskHistory(history, reportIds);
-    const averageTaskCost = selectedHistoryResult.status === 'fulfilled' ? selectedHistoryStats.averageTaskCost : null;
+    const averageTaskCost = selectedHistoryAvailable ? selectedHistoryStats.averageTaskCost : null;
+    const selectedTaskType = isMixedMode ? 'mixed' : selectedTaskTypes[0];
     const stats = {
       ...previous,
       balance: balanceResult.value,
       averageTaskCost,
       averageTaskType: selectedTaskType,
       availableRequestsEstimate: averageTaskCost > 0 ? Math.floor(balanceResult.value / averageTaskCost) : null,
-      successfulTaskCount: selectedHistoryResult.status === 'fulfilled' ? selectedHistoryStats.successfulTaskCount : null,
+      successfulTaskCount: selectedHistoryAvailable ? selectedHistoryStats.successfulTaskCount : null,
       lastReportCost: reportStats.lastReportCost,
       lastReportRequests: reportStats.lastReportRequests,
       lastReportHistoryComplete: reportStats.lastReportHistoryComplete,
@@ -3628,6 +3741,73 @@ async function searchGoogleVia2CaptchaScrape(url, apiKey, maxPages, apiLog = [])
   };
 }
 
+function getSearchResultPageNumber(page, index = 0) {
+  const explicit = Number(page?.pageNumber);
+  if (Number.isInteger(explicit) && explicit > 0) return explicit;
+  try {
+    return Math.floor(Number(new URL(page?.url || '').searchParams.get('start') || 0) / 10) + 1;
+  } catch (_) {
+    return index + 1;
+  }
+}
+
+// Combines API and Scrape pages into one report page per Google page number.
+// Duplicate URLs are represented once while retaining all providers that found them.
+function mergeProviderSearchPages(providerEntries) {
+  const pagesByNumber = new Map();
+  const resultIndexes = new Map();
+  for (const entry of providerEntries || []) {
+    const providerKey = String(entry?.key || 'unknown');
+    const providerLabel = String(entry?.label || providerKey);
+    const pages = Array.isArray(entry?.result?.pages) ? entry.result.pages : [];
+    pages.forEach((page, index) => {
+      const pageNumber = getSearchResultPageNumber(page, index);
+      if (!pagesByNumber.has(pageNumber)) {
+        pagesByNumber.set(pageNumber, {
+          ...page,
+          pageNumber,
+          title: `Google · страница ${pageNumber}`,
+          results: [],
+          sourceBackends: [],
+          sourceLabels: [],
+          totalText: ''
+        });
+        resultIndexes.set(pageNumber, new Map());
+      }
+      const target = pagesByNumber.get(pageNumber);
+      if (!target.sourceBackends.includes(providerKey)) target.sourceBackends.push(providerKey);
+      if (!target.sourceLabels.includes(providerLabel)) target.sourceLabels.push(providerLabel);
+      const seen = resultIndexes.get(pageNumber);
+      for (const item of Array.isArray(page?.results) ? page.results : []) {
+        const rawUrl = String(item?.url || item?.siteUrlHint || '').trim();
+        let dedupeKey = rawUrl;
+        try {
+          const parsed = new URL(rawUrl);
+          parsed.hash = '';
+          dedupeKey = parsed.href;
+        } catch (_) { /* Keep the original display key for malformed URL hints. */ }
+        if (dedupeKey && seen.has(dedupeKey)) {
+          const existing = target.results[seen.get(dedupeKey)];
+          if (!existing.searchSources.includes(providerLabel)) existing.searchSources.push(providerLabel);
+          continue;
+        }
+        const nextItem = {
+          ...item,
+          searchSource: providerLabel,
+          searchSources: [providerLabel]
+        };
+        if (dedupeKey) seen.set(dedupeKey, target.results.length);
+        target.results.push(nextItem);
+      }
+      const pageSummary = String(page?.totalText || '').trim();
+      if (pageSummary && !target.totalText.includes(pageSummary)) {
+        target.totalText = [target.totalText, `${providerLabel}: ${pageSummary}`].filter(Boolean).join(' · ');
+      }
+    });
+  }
+  return [...pagesByNumber.values()].sort((a, b) => a.pageNumber - b.pageNumber);
+}
+
 function buildMonitorReportQueryList(profile, selectedBoxes, customQuery = null) {
   if (customQuery !== null) {
     const normalizedQuery = String(customQuery).replace(/\s+/g, ' ').trim();
@@ -3700,10 +3880,17 @@ async function runMonitorReport(options = {}) {
   const { period, dateRange, periodLabel } = periodSelection;
   const googleSearchMinIntervalSeconds = normalizeGoogleSearchMinInterval($('google-search-min-interval-seconds').value);
   $('google-search-min-interval-seconds').value = String(googleSearchMinIntervalSeconds);
-  const selectedBackend = $('search-backend').value;
-  const searchBackend = ['2captcha', '2captcha-scrape'].includes(selectedBackend) ? selectedBackend : 'browser';
-  const isTwoCaptchaBackend = searchBackend.startsWith('2captcha');
-  const isTwoCaptchaScrape = searchBackend === '2captcha-scrape';
+  const searchBackend = normalizeSearchMode($('search-backend').value);
+  if (!isSearchModeAvailable(searchBackend)) {
+    syncSearchModeControls('');
+    setStatus($('run-status'), 'Выбранный режим больше не разрешён настройкой GitHub Release. Выберите доступный режим и повторите запуск.', 'error');
+    return;
+  }
+  const hasBrowserBackend = searchBackend === 'browser';
+  const hasGoogleSearchApi = ['2captcha', '2captcha+scrape'].includes(searchBackend);
+  const hasScrapeBackend = ['2captcha-scrape', '2captcha+scrape'].includes(searchBackend);
+  const isTwoCaptchaBackend = hasGoogleSearchApi || hasScrapeBackend;
+  const isTwoCaptchaScrape = hasScrapeBackend && !hasGoogleSearchApi;
   const apiSettings = await chrome.storage.local.get({
     [TWO_CAPTCHA_KEY_SETTING]: '',
     [TWO_CAPTCHA_CONCURRENCY_SETTING]: twoCaptchaMaxConcurrentTasks,
@@ -3719,8 +3906,13 @@ async function runMonitorReport(options = {}) {
     ? remoteMonitorSettings.twoCaptchaGoogleSearchWithAi
     : apiSettings[TWO_CAPTCHA_GOOGLE_SEARCH_WITH_AI_SETTING] !== false;
   // AI Mode returns one synthesized answer with citations rather than a normal paginated SERP.
-  const maxPages = isTwoCaptchaBackend && !isTwoCaptchaScrape && twoCaptchaGoogleSearchType === 'ai_mode'
+  // In mixed mode Scrape still collects the user-selected page count independently.
+  const googleSearchApiMaxPages = hasGoogleSearchApi && twoCaptchaGoogleSearchType === 'ai_mode'
     ? 1 : selectedMaxPages;
+  const scrapeMaxPages = hasScrapeBackend ? selectedMaxPages : 0;
+  const maxPages = hasGoogleSearchApi
+    ? Math.max(googleSearchApiMaxPages, scrapeMaxPages)
+    : (hasBrowserBackend ? selectedMaxPages : scrapeMaxPages);
   $('two-captcha-google-search-type').value = twoCaptchaGoogleSearchType;
   $('two-captcha-google-search-with-ai').checked = twoCaptchaGoogleSearchWithAi;
   twoCaptchaMaxConcurrentTasks = normalizeTwoCaptchaConcurrency(
@@ -3736,7 +3928,11 @@ async function runMonitorReport(options = {}) {
     return;
   }
   const chatGPTFilterEnabled = $('chatgpt-region-filter-enabled').checked;
-  const totalSteps = queryList.length * maxPages * (twoCaptchaGoogleSearchType === 'web_news' && searchBackend === '2captcha' ? 2 : 1);
+  const stepsPerQuery = hasBrowserBackend
+    ? selectedMaxPages
+    : (hasGoogleSearchApi ? googleSearchApiMaxPages * (twoCaptchaGoogleSearchType === 'web_news' ? 2 : 1) : 0)
+      + (hasScrapeBackend ? scrapeMaxPages : 0);
+  const totalSteps = queryList.length * stepsPerQuery;
   let completedSteps = 0;
   let stoppedByUser = false;
   let tabId = null;
@@ -3747,9 +3943,10 @@ async function runMonitorReport(options = {}) {
   lastTwoCaptchaApiLogContext = isTwoCaptchaBackend ? {
     profile: profile.name,
     searchBackend,
-    taskType: isTwoCaptchaScrape ? 'scrape' : 'google_search',
-    googleSearchType: isTwoCaptchaScrape ? null : twoCaptchaGoogleSearchType,
-    withAi: isTwoCaptchaScrape || !['web', 'web_news'].includes(twoCaptchaGoogleSearchType) ? null : twoCaptchaGoogleSearchWithAi,
+    taskType: hasGoogleSearchApi && hasScrapeBackend ? 'mixed' : (isTwoCaptchaScrape ? 'scrape' : 'google_search'),
+    taskTypes: [hasGoogleSearchApi ? 'google_search' : '', hasScrapeBackend ? 'scrape' : ''].filter(Boolean),
+    googleSearchType: hasGoogleSearchApi ? twoCaptchaGoogleSearchType : null,
+    withAi: !hasGoogleSearchApi || !['web', 'web_news'].includes(twoCaptchaGoogleSearchType) ? null : twoCaptchaGoogleSearchWithAi,
     maxConcurrentTasks: twoCaptchaMaxConcurrentTasks,
     selectedQueryCount: queryList.length,
     requestedPagesPerQuery: maxPages,
@@ -3807,9 +4004,11 @@ async function runMonitorReport(options = {}) {
     periodSelection: { type: period === 'custom' ? 'custom_date_range' : 'relative', value: period, startDate: dateRange?.start || null, endDate: dateRange?.end || null },
     googleSearchMinIntervalSeconds,
     searchBackend,
+    searchMode: searchBackend,
+    searchSources: [hasGoogleSearchApi ? 'Google Search API' : '', hasScrapeBackend ? '2Captcha Scrape' : '', hasBrowserBackend ? 'Браузер пользователя' : ''].filter(Boolean),
     twoCaptchaMaxConcurrentTasks: isTwoCaptchaBackend ? twoCaptchaMaxConcurrentTasks : null,
-    twoCaptchaGoogleSearchType: searchBackend === '2captcha' ? twoCaptchaGoogleSearchType : null,
-    twoCaptchaGoogleSearchWithAi: searchBackend === '2captcha' && ['web', 'web_news'].includes(twoCaptchaGoogleSearchType) ? twoCaptchaGoogleSearchWithAi : null,
+    twoCaptchaGoogleSearchType: hasGoogleSearchApi ? twoCaptchaGoogleSearchType : null,
+    twoCaptchaGoogleSearchWithAi: hasGoogleSearchApi && ['web', 'web_news'].includes(twoCaptchaGoogleSearchType) ? twoCaptchaGoogleSearchWithAi : null,
     createdAt: new Date().toLocaleString('ru-RU'),
     queries: [],
     queryMode: isCustomQuery ? 'custom-one-off' : 'profile',
@@ -3822,7 +4021,7 @@ async function runMonitorReport(options = {}) {
     if (!hasRemoteMonitorSetting('googleSearchMinIntervalSeconds')) {
       await chrome.storage.local.set({ [GOOGLE_SEARCH_MIN_INTERVAL_SETTING]: googleSearchMinIntervalSeconds });
     }
-    if (searchBackend === 'browser') {
+    if (hasBrowserBackend) {
       const tab = await chrome.tabs.create({ url: 'about:blank', active: true });
       tabId = tab.id;
       await activateAndFocusTab(tabId);
@@ -3831,14 +4030,19 @@ async function runMonitorReport(options = {}) {
     setStatus($('run-status'), `Запуск: ${queryList.length} запрос(ов), до ${maxPages} страниц на запрос…`);
     if (isTwoCaptchaBackend) {
       addLog(`Общий лимит параллельности: ${twoCaptchaMaxConcurrentTasks} одновременных заданий 2Captcha.`);
-      if (isTwoCaptchaScrape) {
+      if (hasGoogleSearchApi && hasScrapeBackend) {
+        addLog('Источники выдачи: Google Search API и Scrape запускаются одновременно для каждого поискового запроса. Результаты объединяются по номеру страницы; одинаковые URL не дублируются.');
+        addLog(`Общий лимит параллельности: до ${twoCaptchaMaxConcurrentTasks} заданий суммарно для обоих источников.`);
+        addLog(`Scrape запрашивает ${scrapeMaxPages} HTML-страниц; Google Search API запрашивает ${googleSearchApiMaxPages} страниц${twoCaptchaGoogleSearchType === 'web_news' ? ' в двух режимах Web + News' : ''}.`);
+        addLog('filter=0 передаётся только в URL Scrape; параметр не поддерживается Google Search API.');
+      } else if (isTwoCaptchaScrape) {
         addLog('Источник выдачи: 2Captcha Scrape. Каждая страница Google загружается отдельным заданием с task_type=scrape; HTML разбирается внутри расширения.');
-        addLog(`Пагинация Scrape: ${maxPages} отдельных заданий; параллельно до ${twoCaptchaMaxConcurrentTasks}. Обычное ожидание результата — до 4 минут на задание (сетевые повторы могут добавить время), таймаут опроса API — 20 сек., создание задания — 45 сек.; временные ошибки загрузки страницы повторяются до 2 раз. Параметры hl, gl, lr, tbs и filter=0 передаются в URL Google.`);
+        addLog(`Пагинация Scrape: ${scrapeMaxPages} отдельных заданий; параллельно до ${twoCaptchaMaxConcurrentTasks}. Обычное ожидание результата — до 4 минут на задание (сетевые повторы могут добавить время), таймаут опроса API — 20 сек., создание задания — 45 сек.; временные ошибки загрузки страницы повторяются до 2 раз. Параметры hl, gl, lr, tbs и filter=0 передаются в URL Google.`);
       } else {
         addLog('Источник выдачи: 2Captcha Google Search API. Поиск выполняется без открытия Google в вашем браузере.');
         const searchTypeLabel = twoCaptchaGoogleSearchType === 'news' ? 'News (udm=12)' : twoCaptchaGoogleSearchType === 'web_news' ? 'Web + News (два отдельных задания)' : twoCaptchaGoogleSearchType === 'ai_mode' ? 'AI Mode (udm=50)' : 'обычная веб-выдача';
         addLog(`Тип поиска: ${searchTypeLabel}${['web', 'web_news'].includes(twoCaptchaGoogleSearchType) ? `; AI Overview для Web: ${twoCaptchaGoogleSearchWithAi ? 'включён (with_ai=true)' : 'выключен (with_ai=false)'}` : ''}.`);
-        addLog(`Пагинация 2Captcha: одно задание на запрос, page_num=${maxPages}; URL без start. Регион и языковые фильтры берутся из профиля.`);
+        addLog(`Пагинация 2Captcha: одно задание на запрос, page_num=${googleSearchApiMaxPages}; URL без start. Регион и языковые фильтры берутся из профиля.`);
         addLog('filter=0 не передаётся: параметр не поддерживается 2Captcha Google Search API.');
       }
     } else {
@@ -3859,31 +4063,74 @@ async function runMonitorReport(options = {}) {
       addLog(`Запрос ${queryIndex + 1}/${queryList.length}: ${query}`);
       let nextUrl = createSearchUrl(query, profile, period, 0, dateRange);
       if (isTwoCaptchaBackend) {
-        try {
-          const apiResult = isTwoCaptchaScrape
-            ? await searchGoogleVia2CaptchaScrape(nextUrl, twoCaptchaApiKey, maxPages, lastTwoCaptchaApiLog)
-            : await searchGoogleVia2Captcha(nextUrl, twoCaptchaApiKey, maxPages, lastTwoCaptchaApiLog, {
-                searchType: twoCaptchaGoogleSearchType,
-                withAi: twoCaptchaGoogleSearchWithAi
-              });
-          twoCaptchaRequestMeta.push(...apiResult.tasks);
-          googleBlocked = googleBlocked || Boolean(apiResult.googleBlocked);
-          if (stopRequested) {
-            stoppedByUser = true;
-            addLog('Мониторинг остановлен после завершения текущего API-задания. Новые запросы не отправляются.');
+        const providers = [];
+        if (hasGoogleSearchApi) {
+          providers.push({
+            key: 'google_search',
+            label: 'Google Search API',
+            requestedPages: googleSearchApiMaxPages,
+            steps: googleSearchApiMaxPages * (twoCaptchaGoogleSearchType === 'web_news' ? 2 : 1),
+            run: () => searchGoogleVia2Captcha(nextUrl, twoCaptchaApiKey, googleSearchApiMaxPages, lastTwoCaptchaApiLog, {
+              searchType: twoCaptchaGoogleSearchType,
+              withAi: twoCaptchaGoogleSearchWithAi
+            })
+          });
+        }
+        if (hasScrapeBackend) {
+          providers.push({
+            key: 'scrape',
+            label: '2Captcha Scrape',
+            requestedPages: scrapeMaxPages,
+            steps: scrapeMaxPages,
+            run: () => searchGoogleVia2CaptchaScrape(nextUrl, twoCaptchaApiKey, scrapeMaxPages, lastTwoCaptchaApiLog)
+          });
+        }
+
+        // In combined mode both providers are submitted concurrently. The shared
+        // withTwoCaptchaTaskSlot semaphore still enforces one global task ceiling.
+        const settledProviders = await Promise.allSettled(providers.map((provider) => provider.run()));
+        const successfulProviders = [];
+        const providerStats = {};
+        const providerErrors = [];
+        const taskSummary = [];
+
+        settledProviders.forEach((settled, providerIndex) => {
+          const provider = providers[providerIndex];
+          completedSteps += provider.steps;
+          $('progress-bar').style.width = `${Math.min(100, completedSteps / totalSteps * 100)}%`;
+
+          if (settled.status === 'rejected') {
+            const error = settled.reason;
+            if (error?.taskMeta) twoCaptchaRequestMeta.push(error.taskMeta);
+            const message = error?.message || String(error);
+            providerErrors.push(`${provider.label}: ${message}`);
+            addLog(`  ${provider.label}: ошибка — ${message}`);
+            if (/CAPTCHA|automated|blocked|unusual traffic|HTTP (403|429)/i.test(message)) googleBlocked = true;
+            return;
           }
-          queryReport.pages.push(...apiResult.pages);
-          queryReport.apiStats = {
-            requestedPages: maxPages,
-            pagesReceived: apiResult.pagesReceived,
-            pagesWithResults: apiResult.pagesWithResults,
-            pagesWithoutResults: apiResult.pagesReceived - apiResult.pagesWithResults,
-            resultsReceived: apiResult.resultsReceived,
-            htmlPagesReceived: apiResult.htmlPagesReceived,
-            htmlPagesParsed: apiResult.htmlPagesParsed,
-            structuredPagesReceived: apiResult.structuredPagesReceived,
-            missingPages: [...apiResult.missingPages],
-            tasks: apiResult.tasks.map((task) => ({
+
+          const result = settled.value || {};
+          const tasks = Array.isArray(result.tasks) ? result.tasks : [];
+          twoCaptchaRequestMeta.push(...tasks);
+          successfulProviders.push({ key: provider.key, label: provider.label, result });
+          googleBlocked = googleBlocked || Boolean(result.googleBlocked);
+
+          const pages = Array.isArray(result.pages) ? result.pages : [];
+          const missingPages = Array.isArray(result.missingPages) ? result.missingPages : [];
+          const errors = Array.isArray(result.errors) ? result.errors : [];
+          providerStats[provider.key] = {
+            requestedPages: provider.requestedPages,
+            pagesReceived: Number(result.pagesReceived ?? pages.length),
+            pagesWithResults: Number(result.pagesWithResults ?? pages.filter((page) => page.results?.length).length),
+            pagesWithoutResults: Math.max(0, Number(result.pagesReceived ?? pages.length) - Number(result.pagesWithResults ?? pages.filter((page) => page.results?.length).length)),
+            resultsReceived: Number(result.resultsReceived ?? pages.reduce((sum, page) => sum + (page.results?.length || 0), 0)),
+            htmlPagesReceived: Number(result.htmlPagesReceived || 0),
+            htmlPagesParsed: Number(result.htmlPagesParsed || 0),
+            structuredPagesReceived: Number(result.structuredPagesReceived || 0),
+            missingPages: [...missingPages],
+            errors: errors.map((item) => item?.message || String(item)),
+            tasks: tasks.map((task) => ({
+              taskType: task.taskType || provider.key,
               searchType: task.searchType || '',
               searchTypeLabel: task.searchTypeLabel || '',
               pageStart: task.pageStart,
@@ -3903,18 +4150,23 @@ async function runMonitorReport(options = {}) {
               error: task.error || ''
             }))
           };
-          if (apiResult.errors.length) {
-            queryReport.error = apiResult.errors.map((item) => `${item.searchType === 'news' ? 'News' : item.searchType === 'web' ? 'Web' : '2Captcha'} — страницы ${item.pageStart}${item.pageEnd !== item.pageStart ? `–${item.pageEnd}` : ''}: ${item.message}`).join('; ');
+          taskSummary.push(...providerStats[provider.key].tasks);
+
+          for (const item of errors) {
+            const pageStart = item?.pageStart ?? '—';
+            const pageEnd = item?.pageEnd ?? pageStart;
+            const range = pageStart === pageEnd ? `страница ${pageStart}` : `страницы ${pageStart}–${pageEnd}`;
+            providerErrors.push(`${provider.label}, ${range}: ${item?.message || String(item)}`);
           }
-          if (apiResult.missingPages.length) {
-            queryReport.error = [queryReport.error, `2Captcha не вернул страницы: ${apiResult.missingPages.join(', ')}.`].filter(Boolean).join(' ');
+          if (missingPages.length) {
+            providerErrors.push(`${provider.label}: не получены страницы ${missingPages.join(', ')}.`);
           }
-          completedSteps += maxPages * (twoCaptchaGoogleSearchType === 'web_news' && !isTwoCaptchaScrape ? 2 : 1);
-          $('progress-bar').style.width = `${Math.min(100, completedSteps / totalSteps * 100)}%`;
-          addLog(`  Ответ API: получено HTML-документов ${apiResult.htmlPagesReceived}; обработано ${apiResult.htmlPagesParsed}; страниц с результатами ${apiResult.pagesWithResults}; структурированных страниц ${apiResult.structuredPagesReceived}.`);
-          for (const task of apiResult.tasks) {
+
+          addLog(`  ${provider.label}: HTML ${providerStats[provider.key].htmlPagesReceived}; разобрано ${providerStats[provider.key].htmlPagesParsed}; страниц с результатами ${providerStats[provider.key].pagesWithResults}; структурированных страниц ${providerStats[provider.key].structuredPagesReceived}.`);
+          for (const task of tasks) {
             const rangeLabel = task.pageStart === task.pageEnd ? `страница ${task.pageStart}` : `страницы ${task.pageStart}–${task.pageEnd}`;
-            const parameterLabel = isTwoCaptchaScrape
+            const isScrapeTask = task.taskType === 'scrape' || provider.key === 'scrape';
+            const parameterLabel = isScrapeTask
               ? (task.pageParameter || 'scrape URL')
               : (task.pageNum === null ? 'start=10 без page_num' : `${task.pageStart > 1 ? `start=${(task.pageStart - 1) * 10}, ` : ''}page_num=${task.pageNum}`);
             const apiRangeNote = task.apiPageEnd > task.pageEnd ? `; API-диапазон ${task.pageStart}–${task.apiPageEnd}, в отчёт включается до ${task.pageEnd}` : '';
@@ -3923,27 +4175,40 @@ async function runMonitorReport(options = {}) {
             const responseIdsLabel = Array.isArray(task.responseIds) && task.responseIds.length > 1
               ? `; response_id попыток=${task.responseIds.join(', ')}`
               : (task.responseId ? `; response_id=${task.responseId}` : '');
-            addLog(`  API-задание: ${methodLabel}${rangeLabel}; ${parameterLabel}${apiRangeNote}; статус ${task.status || 'ошибка'}; HTML ${task.htmlPagesReceived}; структурированных страниц ${task.structuredPagesReceived}${retryLabel}${responseIdsLabel}${task.error ? `; ошибка: ${task.error}` : ''}.`);
+            addLog(`  Задание ${provider.label}: ${methodLabel}${rangeLabel}; ${parameterLabel}${apiRangeNote}; статус ${task.status || 'ошибка'}; HTML ${task.htmlPagesReceived}; структурированных страниц ${task.structuredPagesReceived}${retryLabel}${responseIdsLabel}${task.error ? `; ошибка: ${task.error}` : ''}.`);
           }
-          if (!apiResult.pages.length) {
-            addLog('  2Captcha не вернул страниц с органическими результатами.');
-          } else {
-            for (const page of apiResult.pages) {
-              const pageNumber = Number(page.pageNumber || (Number(new URL(page.url).searchParams.get('start') || 0) / 10 + 1));
-              addLog(`  Страница ${pageNumber}: найдено результатов — ${page.results.length}`);
-            }
-          }
-          if (apiResult.missingPages.length) {
-            addLog(`  В ответе отсутствуют страницы: ${apiResult.missingPages.join(', ')}.`);
-          }
-          addLog(`  Всего API-заданий для запроса: ${apiResult.tasks.length}; получено страниц: ${apiResult.pagesReceived}/${maxPages}; органических ссылок: ${apiResult.resultsReceived}.`);
-        } catch (error) {
-          if (error.taskMeta) twoCaptchaRequestMeta.push(error.taskMeta);
-          queryReport.error = error.message || String(error);
-          addLog(`Ошибка: ${queryReport.error}`);
-          if (/CAPTCHA|automated|blocked|unusual traffic/i.test(queryReport.error)) googleBlocked = true;
+          addLog(`  ${provider.label}: страниц ${providerStats[provider.key].pagesReceived}/${provider.requestedPages}; органических ссылок ${providerStats[provider.key].resultsReceived}; заданий ${tasks.length}.`);
+        });
+
+        const mergedPages = mergeProviderSearchPages(successfulProviders);
+        queryReport.pages.push(...mergedPages);
+        queryReport.providerStats = providerStats;
+        const allMissingPages = [...new Set(Object.values(providerStats).flatMap((stats) => stats.missingPages || []))].sort((a, b) => a - b);
+        const providerRequestedPages = providers.reduce((sum, provider) => sum + provider.requestedPages, 0);
+        const providerHtmlReceived = Object.values(providerStats).reduce((sum, stats) => sum + stats.htmlPagesReceived, 0);
+        const providerHtmlParsed = Object.values(providerStats).reduce((sum, stats) => sum + stats.htmlPagesParsed, 0);
+        const providerStructuredReceived = Object.values(providerStats).reduce((sum, stats) => sum + stats.structuredPagesReceived, 0);
+        queryReport.apiStats = {
+          requestedPages: providerRequestedPages,
+          pagesReceived: mergedPages.length,
+          pagesWithResults: mergedPages.filter((page) => page.results?.length).length,
+          pagesWithoutResults: mergedPages.filter((page) => !page.results?.length).length,
+          resultsReceived: mergedPages.reduce((sum, page) => sum + (page.results?.length || 0), 0),
+          htmlPagesReceived: providerHtmlReceived,
+          htmlPagesParsed: providerHtmlParsed,
+          structuredPagesReceived: providerStructuredReceived,
+          missingPages: allMissingPages,
+          tasks: taskSummary,
+          providerStats
+        };
+        if (providerErrors.length) queryReport.error = providerErrors.join(' ');
+        if (stopRequested) {
+          stoppedByUser = true;
+          addLog('Мониторинг остановлен после завершения текущих заданий 2Captcha. Новые запросы не отправляются.');
         }
-        if (googleBlocked) return;
+        addLog(`  Объединённый результат: страниц ${mergedPages.length}; уникальных URL на страницах ${queryReport.apiStats.resultsReceived}.`);
+        if (allMissingPages.length) addLog(`  Не получены страницы хотя бы одним источником: ${allMissingPages.join(', ')}.`);
+        if (googleBlocked) addLog('  Google сообщил об ограничении или CAPTCHA. Новые запросы в этом запуске будут остановлены.');
         return;
       }
 
@@ -4379,7 +4644,16 @@ function validateRemoteMonitorSettings(value) {
     return { ok: false, settings: {}, error: 'GRM-SETTINGS должен содержать JSON-объект.' };
   }
   const validators = {
-    searchBackend: (item) => ['browser', '2captcha', '2captcha-scrape'].includes(item),
+    // Legacy key: kept so older Release descriptions continue to work.
+    searchBackend: (item) => ['browser', '2captcha', '2captcha-scrape', '2captcha+scrape'].includes(item),
+    searchModePolicy: (item) => ['user-choice', 'fixed'].includes(item),
+    availableSearchModes: (item) => Array.isArray(item)
+      && item.length >= 1
+      && item.length <= VALID_SEARCH_MODES.length
+      && item.every((mode) => VALID_SEARCH_MODES.includes(mode))
+      && new Set(item).size === item.length,
+    defaultSearchMode: (item) => VALID_SEARCH_MODES.includes(item),
+    fixedSearchMode: (item) => VALID_SEARCH_MODES.includes(item),
     period: (item) => ['h', 'd', 'w', 'm', 'y', 'all'].includes(item),
     maxPages: (item) => Number.isInteger(item) && [1, 2, 3, 5, 10].includes(item),
     googleSearchMinIntervalSeconds: (item) => Number.isInteger(item) && item >= 0 && item <= 600,
@@ -4400,6 +4674,31 @@ function validateRemoteMonitorSettings(value) {
       errors.push(`недопустимое значение параметра «${key}»`);
     } else {
       settings[key] = item;
+    }
+  }
+  if (!errors.length) {
+    const hasModePolicy = Object.prototype.hasOwnProperty.call(settings, 'searchModePolicy');
+    const hasAvailableModes = Object.prototype.hasOwnProperty.call(settings, 'availableSearchModes');
+    const hasNewModePolicy = ['searchModePolicy', 'availableSearchModes', 'defaultSearchMode', 'fixedSearchMode']
+      .some((key) => Object.prototype.hasOwnProperty.call(settings, key));
+    const availableModes = hasAvailableModes ? settings.availableSearchModes : VALID_SEARCH_MODES;
+    if (settings.searchBackend && hasNewModePolicy) {
+      errors.push('searchBackend — устаревший параметр; удалите его при использовании новых полей политики режима');
+    }
+    if (settings.defaultSearchMode && !availableModes.includes(settings.defaultSearchMode)) {
+      errors.push('defaultSearchMode должен входить в availableSearchModes');
+    }
+    if (settings.searchModePolicy === 'fixed' && !settings.fixedSearchMode) {
+      errors.push('при searchModePolicy="fixed" необходимо задать fixedSearchMode');
+    }
+    if (settings.searchModePolicy === 'user-choice' && settings.fixedSearchMode) {
+      errors.push('fixedSearchMode используется только вместе с searchModePolicy="fixed"');
+    }
+    if (settings.searchModePolicy === 'fixed' && hasAvailableModes && !availableModes.includes(settings.fixedSearchMode)) {
+      errors.push('fixedSearchMode должен входить в availableSearchModes');
+    }
+    if (!hasModePolicy && settings.fixedSearchMode) {
+      errors.push('fixedSearchMode требует параметр searchModePolicy');
     }
   }
   return errors.length

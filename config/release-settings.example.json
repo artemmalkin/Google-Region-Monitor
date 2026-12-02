@@ -1,0 +1,20 @@
+{
+  "searchModePolicy": "user-choice",
+  "availableSearchModes": [
+    "browser",
+    "2captcha",
+    "2captcha-scrape",
+    "2captcha+scrape"
+  ],
+  "defaultSearchMode": "browser",
+  "period": "d",
+  "maxPages": 3,
+  "googleSearchMinIntervalSeconds": 2,
+  "twoCaptchaMaxConcurrentTasks": 3,
+  "twoCaptchaGoogleSearchType": "web",
+  "twoCaptchaGoogleSearchWithAi": true,
+  "mediaRegionalityCheckEnabled": true,
+  "chatGPTRegionFilterEnabled": true,
+  "chatGPTReasoningEnabled": false,
+  "chatGPTReasoningEffort": "medium"
+}
