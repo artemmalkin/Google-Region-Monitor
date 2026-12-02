@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-01T20:19:04.973Z",
+  "updatedAt": "2026-12-02T08:15:23.172Z",
   "profiles": [
     {
       "id": "argentina",
@@ -398,7 +398,10 @@
         "com.sg",
         ".sg",
         "dailynewshungary.com",
-        "kuku.baidu.com"
+        "kuku.baidu.com",
+        "zh.arabnews.com",
+        "science-congress.com",
+        "saveecobot.com"
       ],
       "allowedDomains": [
         ".cn",
