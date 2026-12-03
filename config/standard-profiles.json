@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-02T08:15:23.172Z",
+  "updatedAt": "2026-12-03T11:08:56.450Z",
   "profiles": [
     {
       "id": "argentina",
@@ -60,10 +60,12 @@
       "id": "bangladesh",
       "name": "Бангладеш",
       "interfaceLang": "en",
-      "resultLangs": "en, bn",
+      "resultLangs": "en",
       "region": "BD",
+      "excludedDomains": [],
+      "allowedDomains": [],
       "profileGroup": "Южная Азия",
-      "queryGroupsRevision": 4,
+      "queryGroupsRevision": 2,
       "queryGroups": [
         {
           "id": "rosatom-projects",
