@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T11:08:56.450Z",
+  "updatedAt": "2026-12-03T11:24:22.983Z",
   "profiles": [
     {
       "id": "argentina",
@@ -277,10 +277,12 @@
       "id": "india",
       "name": "Индия",
       "interfaceLang": "en",
-      "resultLangs": "en",
+      "resultLangs": "",
       "region": "IN",
+      "excludedDomains": [],
+      "allowedDomains": [],
       "profileGroup": "Южная Азия",
-      "queryGroupsRevision": 4,
+      "queryGroupsRevision": 2,
       "queryGroups": [
         {
           "id": "rosatom-projects",
@@ -309,13 +311,25 @@
           "queries": [
             "\"India-Russia relations\" nuclear policy India"
           ]
+        },
+        {
+          "id": "mx7gsuo0-8s90k8n",
+          "name": "БРИКС ПЛАТФОРМА",
+          "queries": [
+            "\"ब्रिक्स परमाणु ऊर्जा मंच\" OR \"ब्रिक्स परमाणु ऊर्जा प्लेटफॉर्म\" OR \"Elsie Pule\"",
+            "\"ব্রিকস পারমাণবিক শক্তি মঞ্চ\" OR \"ব্রিকস পারমাণবিক শক্তি প্ল্যাটফর্ম\" OR \"Elsie Pule\"",
+            "\"బ్రిక్స్ అణుశక్తి వేదిక\" OR \"బ్రిక్స్ అణు శక్తి ప్లాట్‌ఫారమ్\" OR \"Elsie Pule\""
+          ]
         }
       ],
       "queries": [
         "Rosatom OR Kudankulam OR TVEL OR Uranium One India -site:.ru",
         "Westinghouse OR EDF OR Framatome OR KHNP OR CNNC nuclear India",
         "nuclear energy SMR NSR India",
-        "\"India-Russia relations\" nuclear policy India"
+        "\"India-Russia relations\" nuclear policy India",
+        "\"ब्रिक्स परमाणु ऊर्जा मंच\" OR \"ब्रिक्स परमाणु ऊर्जा प्लेटफॉर्म\" OR \"Elsie Pule\"",
+        "\"ব্রিকস পারমাণবিক শক্তি মঞ্চ\" OR \"ব্রিকস পারমাণবিক শক্তি প্ল্যাটফর্ম\" OR \"Elsie Pule\"",
+        "\"బ్రిక్స్ అణుశక్తి వేదిక\" OR \"బ్రిక్స్ అణు శక్తి ప్లాట్‌ఫారమ్\" OR \"Elsie Pule\""
       ]
     },
     {
