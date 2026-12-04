@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-03T11:24:22.983Z",
+  "updatedAt": "2026-12-04T16:36:12.720Z",
   "profiles": [
     {
       "id": "argentina",
@@ -875,10 +875,12 @@
       "id": "sri-lanka",
       "name": "Шри-Ланка",
       "interfaceLang": "en",
-      "resultLangs": "en",
+      "resultLangs": "",
       "region": "LK",
+      "excludedDomains": [],
+      "allowedDomains": [],
       "profileGroup": "Южная Азия",
-      "queryGroupsRevision": 4,
+      "queryGroupsRevision": 2,
       "queryGroups": [
         {
           "id": "rosatom-projects",
