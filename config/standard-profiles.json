@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-09T16:27:06.497Z",
+  "updatedAt": "2026-12-09T18:26:03.300Z",
   "profiles": [
     {
       "id": "argentina",
@@ -412,7 +412,7 @@
       "id": "kitai",
       "name": "Китай",
       "interfaceLang": "zh-CN",
-      "resultLangs": "zh-CN",
+      "resultLangs": "zh-CN, en",
       "region": "HK",
       "excludedDomains": [
         "facebook.com",
