@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "updatedAt": "2026-12-09T09:39:06.592Z",
+  "updatedAt": "2026-12-09T16:27:06.497Z",
   "profiles": [
     {
       "id": "argentina",
@@ -387,6 +387,14 @@
           "queries": [
             "kebijakan nuklir opini publik tentang nuklir"
           ]
+        },
+        {
+          "id": "mxgcb1hj-77jacsp",
+          "name": "Конгресс 6",
+          "queries": [
+            "Đại hội lần thứ VI",
+            "VI Young Scientists Congress"
+          ]
         }
       ],
       "queries": [
@@ -395,7 +403,9 @@
         "rosatom",
         "Westinghouse OR EDF OR Framatome OR KHNP OR CNNC PLTN Indonesia",
         "PLTN reaktor modular kecil limbah radioaktif",
-        "kebijakan nuklir opini publik tentang nuklir"
+        "kebijakan nuklir opini publik tentang nuklir",
+        "Đại hội lần thứ VI",
+        "VI Young Scientists Congress"
       ]
     },
     {
